@@ -334,7 +334,7 @@
     (() => {
       'use strict';
 
-      const STORAGE_KEY = 'luku_designs_ops_v1';
+      const STORAGE_KEY = 'luku_designs_ops_v2';
       const TODAY = new Date().toISOString().slice(0, 10);
 
       const KNOWN_SACCOS = [
@@ -396,8 +396,6 @@
       }
 
       function getDefaultState() {
-        const yest = addDays(TODAY, -1);
-        const twoDays = addDays(TODAY, -2);
         return {
           pins: { dispatch: '', owner: '', manager: '' },
           categories: [
@@ -407,216 +405,11 @@
             { id: 'cat_jumpsuit', name: 'Jumpsuits' },
             { id: 'cat_vimonos', name: 'Vimonos' }
           ],
-          dispatchReceipts: [
-            {
-              id: 'dr_1',
-              date: TODAY,
-              sacco: 'Easy Coach',
-              phone: '0712...678',
-              parcelNo: 'EC-88421',
-              clientName: 'Grace Wanjiku',
-              destination: 'Nakuru',
-              manualClient: 'Grace Wanjiku',
-              manualDest: 'Nakuru',
-              imageData: '',
-              rawOcr: 'EASY COACH PARCEL\nTo: Grace Wanjiku 0712...678\nDest: Nakuru\nWaybill: EC-88421',
-              createdAt: new Date().toISOString()
-            },
-            {
-              id: 'dr_2',
-              date: TODAY,
-              sacco: 'Modern Coast',
-              phone: '0722...914',
-              parcelNo: 'MC-4109',
-              clientName: 'Amina Hassan',
-              destination: 'Mombasa',
-              manualClient: 'Amina Hassan',
-              manualDest: 'Mombasa',
-              imageData: '',
-              rawOcr: 'MODERN COAST COURIER\nConsignee: Amina Hassan\nTel: 0722...914\nTo: Mombasa\nNo: MC-4109',
-              createdAt: new Date().toISOString()
-            },
-            {
-              id: 'dr_3',
-              date: TODAY,
-              sacco: '2NK Sacco',
-              phone: '0701...332',
-              parcelNo: '2NK-552',
-              clientName: 'Beatrice Muthoni',
-              destination: 'Nyeri',
-              manualClient: 'Beatrice Muthoni',
-              manualDest: 'Nyeri',
-              imageData: '',
-              rawOcr: '2NK SACCO\nClient: Beatrice Muthoni 0701...332\nDest: Nyeri',
-              createdAt: new Date().toISOString()
-            },
-            {
-              id: 'dr_4',
-              date: yest,
-              sacco: 'Ena Coach',
-              phone: '0798...115',
-              parcelNo: 'ENA-3012',
-              clientName: 'Faith Chebet',
-              destination: 'Kisumu',
-              manualClient: 'Faith Chebet',
-              manualDest: 'Kisumu',
-              imageData: '',
-              rawOcr: '',
-              createdAt: new Date().toISOString()
-            },
-            {
-              id: 'dr_5',
-              date: twoDays,
-              sacco: 'Mololine',
-              phone: '0711...402',
-              parcelNo: 'ML-990',
-              clientName: 'Grace Wanjiku',
-              destination: 'Nakuru',
-              manualClient: 'Grace Wanjiku',
-              manualDest: 'Nakuru',
-              imageData: '',
-              rawOcr: '',
-              createdAt: new Date().toISOString()
-            }
-          ],
-          ownerLists: [
-            {
-              id: 'ol_yest',
-              date: yest,
-              title: 'Yesterday Dispatch Batch',
-              items: [
-                {
-                  id: 'oi_y1',
-                  clientName: 'Faith Chebet',
-                  phone: '0798...115',
-                  destination: 'Kisumu',
-                  pieces: 3,
-                  priority: 'normal',
-                  status: 'dispatched',
-                  sacco: 'Ena Coach',
-                  parcelNo: 'ENA-3012',
-                  failReason: ''
-                },
-                {
-                  id: 'oi_y2',
-                  clientName: 'Sharon Akinyi',
-                  phone: '0745...208',
-                  destination: 'Eldoret',
-                  pieces: 2,
-                  priority: 'urgent',
-                  status: 'failed',
-                  sacco: '',
-                  parcelNo: '',
-                  failReason: 'Sacco closed early'
-                }
-              ],
-              reconciledWith: 'Built-in Dispatch Log (' + yest + ')'
-            },
-            {
-              id: 'ol_today',
-              date: TODAY,
-              title: 'Today Delivery Requests',
-              items: [
-                {
-                  id: 'oi_t1',
-                  clientName: 'Sharon Akinyi',
-                  phone: '0745...208',
-                  destination: 'Eldoret',
-                  pieces: 2,
-                  priority: 'urgent',
-                  status: 'pending',
-                  sacco: '',
-                  parcelNo: '',
-                  failReason: 'Carried over: Sacco closed early',
-                  carriedOver: true
-                },
-                {
-                  id: 'oi_t2',
-                  clientName: 'Grace Wanjiku',
-                  phone: '0712...678',
-                  destination: 'Nakuru',
-                  pieces: 4,
-                  priority: 'normal',
-                  status: 'pending',
-                  sacco: '',
-                  parcelNo: '',
-                  failReason: ''
-                },
-                {
-                  id: 'oi_t3',
-                  clientName: 'Amina Hassan',
-                  phone: '0722...914',
-                  destination: 'Mombasa',
-                  pieces: 2,
-                  priority: 'high',
-                  status: 'pending',
-                  sacco: '',
-                  parcelNo: '',
-                  failReason: ''
-                },
-                {
-                  id: 'oi_t4',
-                  clientName: 'Beatrice Muthoni',
-                  phone: '0701...332',
-                  destination: 'Nyeri',
-                  pieces: 1,
-                  priority: 'normal',
-                  status: 'pending',
-                  sacco: '',
-                  parcelNo: '',
-                  failReason: ''
-                },
-                {
-                  id: 'oi_t5',
-                  clientName: 'Mercy Njeri',
-                  phone: '0720...844',
-                  destination: 'Meru',
-                  pieces: 3,
-                  priority: 'normal',
-                  status: 'pending',
-                  sacco: '',
-                  parcelNo: '',
-                  failReason: ''
-                }
-              ],
-              reconciledWith: null
-            }
-          ],
-          shopLogs: [
-            {
-              date: TODAY,
-              items: {
-                cat_sweater: { sold: 6, restocked: 0, remaining: 18 },
-                cat_cotton: { sold: 9, restocked: 10, remaining: 24 },
-                cat_2pcs: { sold: 4, restocked: 0, remaining: 11 },
-                cat_jumpsuit: { sold: 3, restocked: 5, remaining: 14 },
-                cat_vimonos: { sold: 5, restocked: 0, remaining: 9 }
-              },
-              updatedAt: new Date().toISOString()
-            },
-            {
-              date: yest,
-              items: {
-                cat_sweater: { sold: 4, restocked: 0, remaining: 24 },
-                cat_cotton: { sold: 7, restocked: 0, remaining: 23 },
-                cat_2pcs: { sold: 5, restocked: 6, remaining: 15 },
-                cat_jumpsuit: { sold: 2, restocked: 0, remaining: 12 },
-                cat_vimonos: { sold: 3, restocked: 4, remaining: 14 }
-              },
-              updatedAt: new Date().toISOString()
-            }
-          ],
-          packedParcels: [
-            { id: 'pp_1', date: TODAY, tiktokName: '@grace.styles', clientName: 'Grace Wanjiku', pieces: 4, notes: '2 Sweater, 2 Bodycon' },
-            { id: 'pp_2', date: TODAY, tiktokName: '@amina_chic', clientName: 'Amina Hassan', pieces: 2, notes: '2pcs set & Vimono' },
-            { id: 'pp_3', date: TODAY, tiktokName: '@sharon.ke', clientName: 'Sharon Akinyi', pieces: 2, notes: 'Priority carry-over' },
-            { id: 'pp_4', date: yest, tiktokName: '@grace.styles', clientName: 'Grace Wanjiku', pieces: 2, notes: 'Jumpsuit order' },
-            { id: 'pp_5', date: yest, tiktokName: '@faith_glow', clientName: 'Faith Chebet', pieces: 3, notes: 'Cotton dresses' },
-            { id: 'pp_6', date: twoDays, tiktokName: '@grace.styles', clientName: 'Grace Wanjiku', pieces: 3, notes: 'Repeat buyer' }
-          ],
-          manualClients: [
-            { name: 'Lucy Wangari', orders: 5, pieces: 11, lastDate: twoDays, note: 'Walk-in VIP' }
-          ]
+          dispatchReceipts: [],
+          ownerLists: [],
+          shopLogs: [],
+          packedParcels: [],
+          manualClients: []
         };
       }
 
@@ -835,7 +628,7 @@
                 <span class="text-xs font-semibold text-slate-600">Full Local Backup</span>
                 <div class="flex gap-2">
                   <button type="button" id="btn-export-all" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Export JSON</button>
-                  <button type="button" id="btn-reset-demo" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">Reset Sample Data</button>
+                  <button type="button" id="btn-reset-demo" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">Clear All Data</button>
                 </div>
               </div>
             </div>
@@ -859,11 +652,11 @@
         document.getElementById('btn-reset-demo').addEventListener('click', () => {
           state = getDefaultState();
           saveState();
-          ui.ownerListId = state.ownerLists[state.ownerLists.length - 1].id;
+          ui.ownerListId = state.ownerLists.length > 0 ? state.ownerLists[state.ownerLists.length - 1].id : null;
           updateLoginPinBadges();
           closeModal();
           if (ui.activeRole) renderActiveView();
-          showToast('Sample data restored.', 'info');
+          showToast('All data cleared. Starting fresh!', 'info');
         });
       }
 
@@ -2540,6 +2333,12 @@
             </div>
 
             <!-- Top 3 Podium Cards -->
+            ${top3.length === 0 ? `
+              <div class="bg-white rounded-2xl p-8 text-center shadow-card border border-blue-100">
+                <p class="text-sm font-bold text-slate-700">No clients tracked yet</p>
+                <p class="text-xs text-slate-500 mt-1">Once you add delivery lists, log packed TikTok parcels, or add a client manually, your top clients will appear here automatically.</p>
+              </div>
+            ` : `
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
               ${top3.map((c, idx) => {
                 const styles = [
@@ -2560,6 +2359,7 @@
                 `;
               }).join('')}
             </div>
+            `}
 
             <!-- Search + Full Ranking Table -->
             <div class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
