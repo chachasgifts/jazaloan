@@ -230,25 +230,6 @@
         </button>
       </div>
 
-      <!-- Quick Settings Bar on Login -->
-      <div class="mt-6 glass rounded-2xl border border-blue-100 shadow-card p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-            <i data-lucide="smartphone" class="w-4 h-4"></i>
-          </div>
-          <div class="text-xs sm:text-sm text-slate-600">
-            <span class="font-semibold text-slate-900">Local Device Storage Active.</span> Optional 4-digit PINs can be configured per role at any time.
-          </div>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="btn-open-pin-settings-login" class="px-3.5 py-2 rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-xs font-semibold text-blue-700 flex items-center gap-1.5 transition">
-            <i data-lucide="lock" class="w-3.5 h-3.5"></i> Manage PINs
-          </button>
-          <button type="button" id="btn-open-leaderboard-login" class="px-3.5 py-2 rounded-xl grad-btn text-white text-xs font-semibold flex items-center gap-1.5">
-            <i data-lucide="trophy" class="w-3.5 h-3.5"></i> Top Clients
-          </button>
-        </div>
-      </div>
     </main>
   </div>
 
@@ -334,7 +315,7 @@
     (() => {
       'use strict';
 
-      const STORAGE_KEY = 'luku_designs_ops_v2';
+      const STORAGE_KEY = 'luku_designs_ops_v3';
       const TODAY = new Date().toISOString().slice(0, 10);
 
       const KNOWN_SACCOS = [
@@ -397,7 +378,7 @@
 
       function getDefaultState() {
         return {
-          pins: { dispatch: '', owner: '', manager: '' },
+          pins: { dispatch: '3174', owner: '8429', manager: '6592' },
           categories: [
             { id: 'cat_sweater', name: 'Sweater dresses' },
             { id: 'cat_cotton', name: 'Cotton dresses / Bodycon' },
@@ -418,6 +399,7 @@
       // UI transient state
       const ui = {
         activeRole: null, // 'dispatch' | 'owner' | 'manager' | 'leaderboard'
+        ownerUnlocked: false,
         dispatchDate: TODAY,
         dispatchDraft: {
           imageData: '',
@@ -558,11 +540,19 @@
       }
 
       function requestRoleAccess(role) {
-        const pin = (state.pins && state.pins[role]) ? String(state.pins[role]).trim() : '';
-        if (!pin || role === 'leaderboard') {
+        if (ui.ownerUnlocked) {
           enterRole(role);
           return;
         }
+        const ownerPin = String((state.pins && state.pins.owner) || '8429').trim();
+        const rolePin = role === 'leaderboard'
+          ? ownerPin
+          : String((state.pins && state.pins[role]) || '').trim();
+
+        const desc = role === 'leaderboard'
+          ? 'Executive Director (Owner) PIN required'
+          : (role === 'owner' ? 'Enter Executive Director (Owner) PIN' : `${roleLabel(role)} PIN (or Owner PIN)`);
+
         openModal(`
           <div class="p-6">
             <div class="flex items-center justify-between mb-4">
@@ -572,14 +562,14 @@
                 </div>
                 <div>
                   <h3 class="font-bold text-slate-900">Enter 4-Digit PIN</h3>
-                  <p class="text-xs text-slate-500">${escapeHtml(roleLabel(role))}</p>
+                  <p class="text-xs text-slate-500">${escapeHtml(desc)}</p>
                 </div>
               </div>
               <button type="button" id="pin-close" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <form id="pin-verify-form" class="space-y-4">
               <input type="password" inputmode="numeric" maxlength="6" id="pin-verify-input" class="input-clean text-center text-2xl tracking-[0.4em] font-bold" placeholder="••••" autofocus />
-              <p id="pin-verify-err" class="hidden text-xs font-semibold text-rose-600 text-center">Incorrect PIN. Please try again.</p>
+              <p id="pin-verify-err" class="hidden text-xs font-semibold text-rose-600 text-center">Access denied. That PIN cannot open this area.</p>
               <button type="submit" class="w-full py-2.5 rounded-xl grad-btn text-white font-semibold text-sm">Unlock ${escapeHtml(roleLabel(role))}</button>
             </form>
           </div>
@@ -588,11 +578,57 @@
         document.getElementById('pin-verify-form').addEventListener('submit', (e) => {
           e.preventDefault();
           const val = document.getElementById('pin-verify-input').value.trim();
-          if (val === pin) {
+          if (val === ownerPin) {
+            ui.ownerUnlocked = true;
+            closeModal();
+            enterRole(role);
+          } else if (role !== 'owner' && role !== 'leaderboard' && rolePin && val === rolePin) {
+            ui.ownerUnlocked = false;
             closeModal();
             enterRole(role);
           } else {
             document.getElementById('pin-verify-err').classList.remove('hidden');
+          }
+        });
+      }
+
+      function requestOwnerSettingsAccess() {
+        if (ui.ownerUnlocked) {
+          openSettingsModal();
+          return;
+        }
+        const ownerPin = String((state.pins && state.pins.owner) || '8429').trim();
+        openModal(`
+          <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-slate-900 text-sky-300 flex items-center justify-center">
+                  <i data-lucide="shield" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-slate-900">Owner Access Required</h3>
+                  <p class="text-xs text-slate-500">Only the Executive Director can manage PINs & data.</p>
+                </div>
+              </div>
+              <button type="button" id="set-lock-close" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="set-lock-form" class="space-y-4">
+              <input type="password" inputmode="numeric" maxlength="6" id="set-lock-input" class="input-clean text-center text-2xl tracking-[0.4em] font-bold" placeholder="••••" autofocus />
+              <p id="set-lock-err" class="hidden text-xs font-semibold text-rose-600 text-center">Owner PIN required.</p>
+              <button type="submit" class="w-full py-2.5 rounded-xl grad-btn-owner text-white font-semibold text-sm">Unlock Settings</button>
+            </form>
+          </div>
+        `, 'max-w-xs');
+        document.getElementById('set-lock-close').addEventListener('click', closeModal);
+        document.getElementById('set-lock-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = document.getElementById('set-lock-input').value.trim();
+          if (val === ownerPin) {
+            ui.ownerUnlocked = true;
+            closeModal();
+            openSettingsModal();
+          } else {
+            document.getElementById('set-lock-err').classList.remove('hidden');
           }
         });
       }
@@ -603,22 +639,22 @@
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h3 class="font-bold text-lg text-slate-900">PIN Security & Device Data</h3>
-                <p class="text-xs text-slate-500">Leave a PIN blank to keep that portal one-tap open.</p>
+                <p class="text-xs text-slate-500">Each role must have a unique PIN. Only the Owner PIN unlocks all portals.</p>
               </div>
               <button type="button" id="set-close" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <form id="pin-settings-form" class="space-y-3">
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Dispatch Team PIN (optional, 4 digits)</label>
-                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-dispatch" value="${escapeHtml(state.pins.dispatch || '')}" class="input-clean" placeholder="e.g. 1234 (blank = no PIN)" />
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Dispatch Team PIN (required, unique)</label>
+                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-dispatch" value="${escapeHtml(state.pins.dispatch || '')}" class="input-clean" placeholder="e.g. 1234" />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Executive Director PIN (optional, 4 digits)</label>
-                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-owner" value="${escapeHtml(state.pins.owner || '')}" class="input-clean" placeholder="e.g. 2026 (blank = no PIN)" />
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Executive Director PIN (required, unique)</label>
+                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-owner" value="${escapeHtml(state.pins.owner || '')}" class="input-clean" placeholder="e.g. 2026" />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Shop Manager PIN (optional, 4 digits)</label>
-                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-manager" value="${escapeHtml(state.pins.manager || '')}" class="input-clean" placeholder="e.g. 5678 (blank = no PIN)" />
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Shop Manager PIN (required, unique)</label>
+                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-manager" value="${escapeHtml(state.pins.manager || '')}" class="input-clean" placeholder="e.g. 5678" />
               </div>
               <button type="submit" class="w-full py-2.5 rounded-xl grad-btn text-white font-semibold text-sm mt-2">Save PIN Settings</button>
             </form>
@@ -637,9 +673,20 @@
         document.getElementById('set-close').addEventListener('click', closeModal);
         document.getElementById('pin-settings-form').addEventListener('submit', (e) => {
           e.preventDefault();
-          state.pins.dispatch = document.getElementById('set-pin-dispatch').value.trim();
-          state.pins.owner = document.getElementById('set-pin-owner').value.trim();
-          state.pins.manager = document.getElementById('set-pin-manager').value.trim();
+          const pDisp = document.getElementById('set-pin-dispatch').value.trim();
+          const pOwn = document.getElementById('set-pin-owner').value.trim();
+          const pMgr = document.getElementById('set-pin-manager').value.trim();
+          if (!pDisp || !pOwn || !pMgr) {
+            showToast('All 3 role PINs are required.', 'error');
+            return;
+          }
+          if (new Set([pDisp, pOwn, pMgr]).size < 3) {
+            showToast('Each role must have a unique PIN.', 'error');
+            return;
+          }
+          state.pins.dispatch = pDisp;
+          state.pins.owner = pOwn;
+          state.pins.manager = pMgr;
           saveState();
           updateLoginPinBadges();
           closeModal();
@@ -2450,12 +2497,11 @@
       document.querySelectorAll('[data-nav-role]').forEach(btn => {
         btn.addEventListener('click', () => requestRoleAccess(btn.dataset.navRole));
       });
-      document.getElementById('btn-open-pin-settings-login').addEventListener('click', openSettingsModal);
-      document.getElementById('btn-open-leaderboard-login').addEventListener('click', () => enterRole('leaderboard'));
-      document.getElementById('btn-settings').addEventListener('click', openSettingsModal);
+      document.getElementById('btn-settings').addEventListener('click', requestOwnerSettingsAccess);
 
       const backToLogin = () => {
         ui.activeRole = null;
+        ui.ownerUnlocked = false;
         document.getElementById('view-app').classList.add('hidden');
         document.getElementById('view-login').classList.remove('hidden');
         updateLoginPinBadges();
