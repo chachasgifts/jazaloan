@@ -1,0 +1,2673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Luku Designs — Operations & Logistics Suite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          boxShadow: {
+            'card': '0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.04)',
+            'card-hover': '0 14px 32px -6px rgba(29, 78, 216, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.06)',
+            'glow-blue': '0 10px 28px -4px rgba(37, 99, 235, 0.35)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(180deg, #f0f6ff 0%, #f8fafc 45%, #eef4ff 100%);
+      min-height: 100vh;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .grad-hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 45%, #0284c7 100%);
+    }
+    .grad-dispatch {
+      background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 60%, #0ea5e9 100%);
+    }
+    .grad-owner {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #3b82f6 100%);
+    }
+    .grad-manager {
+      background: linear-gradient(135deg, #0c4a6e 0%, #0369a1 50%, #06b6d4 100%);
+    }
+    .grad-btn {
+      background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%);
+      transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+    .grad-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px -6px rgba(29, 78, 216, 0.45);
+      filter: brightness(1.04);
+    }
+    .grad-btn:active { transform: translateY(0px) scale(0.99); }
+    .grad-btn-owner {
+      background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
+      transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+    .grad-btn-owner:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px -6px rgba(15, 23, 42, 0.4);
+      filter: brightness(1.08);
+    }
+    .grad-btn-manager {
+      background: linear-gradient(135deg, #0369a1 0%, #0891b2 100%);
+      transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+    .grad-btn-manager:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px -6px rgba(3, 105, 161, 0.4);
+      filter: brightness(1.05);
+    }
+    .hover-lift {
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    .hover-lift:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 14px 30px -8px rgba(29, 78, 216, 0.16);
+      border-color: #93c5fd;
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .tab-pill {
+      transition: all 0.18s ease;
+    }
+    .tab-pill.active-dispatch {
+      background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 16px -4px rgba(29, 78, 216, 0.4);
+    }
+    .tab-pill.active-owner {
+      background: linear-gradient(135deg, #0f172a 0%, #1e40af 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.35);
+    }
+    .tab-pill.active-manager {
+      background: linear-gradient(135deg, #0369a1 0%, #06b6d4 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 16px -4px rgba(3, 105, 161, 0.35);
+    }
+    .fade-in { animation: fadeIn 0.26s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .input-clean {
+      width: 100%;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 0.75rem;
+      padding: 0.625rem 0.875rem;
+      font-size: 0.9rem;
+      background: #ffffff;
+      color: #0f172a;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .input-clean:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    .badge-priority-urgent { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+    .badge-priority-high { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+    .badge-priority-normal { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .table-wrap table { min-width: 620px; width: 100%; border-collapse: collapse; }
+    @media print {
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="pb-24 md:pb-10">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+  <!-- Modal Backdrop -->
+  <div id="modal-root" class="hidden fixed inset-0 z-[80] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div id="modal-card" class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-blue-100 fade-in"></div>
+  </div>
+
+  <!-- LOGIN / ROLE SELECTOR VIEW -->
+  <div id="view-login" class="min-h-screen flex flex-col">
+    <header class="grad-hero text-white pt-10 pb-20 px-4 relative overflow-hidden">
+      <div class="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-sky-400/20 blur-3xl"></div>
+      <div class="absolute bottom-0 left-10 w-64 h-64 rounded-full bg-blue-500/20 blur-3xl"></div>
+      <div class="max-w-5xl mx-auto relative z-10 text-center">
+        <div class="inline-flex items-center gap-3 mb-4">
+          <div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 backdrop-blur flex items-center justify-center shadow-lg">
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M8 6H13V21H24V26H8V6Z" fill="white"/>
+              <circle cx="22.5" cy="10.5" r="4" fill="#38bdf8"/>
+            </svg>
+          </div>
+          <div class="text-left">
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-none">Luku Designs</h1>
+            <p class="text-sky-200 text-xs sm:text-sm font-medium tracking-wide">Operations, Dispatch & Boutique Suite</p>
+          </div>
+        </div>
+        <p class="text-blue-100 max-w-xl mx-auto text-sm sm:text-base mt-2">
+          Select your workspace to continue. All records save securely on this device with one-click PDF reports and smart cross-team syncing.
+        </p>
+      </div>
+    </header>
+
+    <main class="max-w-5xl w-full mx-auto px-4 -mt-12 relative z-20 flex-1 pb-12">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <!-- Dispatch Card -->
+        <button type="button" data-login-role="dispatch" class="hover-lift text-left bg-white rounded-2xl p-6 shadow-card border border-blue-100 flex flex-col group cursor-pointer">
+          <div class="w-12 h-12 rounded-xl grad-dispatch text-white flex items-center justify-center shadow-md mb-4 group-hover:scale-105 transition-transform">
+            <i data-lucide="scan-line" class="w-6 h-6"></i>
+          </div>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h2 class="text-lg font-bold text-slate-900">Dispatch Team</h2>
+            <span id="pin-badge-dispatch" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">Open</span>
+          </div>
+          <p class="text-sm text-slate-600 flex-1 mb-5">
+            Scan Sacco receipts with OCR, enter client & destination details, group by date, and export lightweight PDF & data files.
+          </p>
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-sm font-semibold text-blue-700">
+            <span>Enter Dispatch Desk</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
+          </div>
+        </button>
+
+        <!-- Executive Director Card -->
+        <button type="button" data-login-role="owner" class="hover-lift text-left bg-white rounded-2xl p-6 shadow-card border border-indigo-100 flex flex-col group cursor-pointer relative overflow-hidden">
+          <div class="absolute top-0 right-0 px-3 py-1 rounded-bl-xl bg-slate-900 text-sky-300 text-[10px] font-bold uppercase tracking-wider">Owner Portal</div>
+          <div class="w-12 h-12 rounded-xl grad-owner text-white flex items-center justify-center shadow-md mb-4 group-hover:scale-105 transition-transform">
+            <i data-lucide="shield-check" class="w-6 h-6"></i>
+          </div>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h2 class="text-lg font-bold text-slate-900">Executive Director</h2>
+            <span id="pin-badge-owner" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Open</span>
+          </div>
+          <p class="text-sm text-slate-600 flex-1 mb-5">
+            Manage delivery lists, auto-detect missed parcels from dispatch, prioritize carry-overs, file combined PDFs & view client leaderboard.
+          </p>
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-sm font-semibold text-slate-900">
+            <span>Enter Director Suite</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
+          </div>
+        </button>
+
+        <!-- Shop Manager Card -->
+        <button type="button" data-login-role="manager" class="hover-lift text-left bg-white rounded-2xl p-6 shadow-card border border-cyan-100 flex flex-col group cursor-pointer">
+          <div class="w-12 h-12 rounded-xl grad-manager text-white flex items-center justify-center shadow-md mb-4 group-hover:scale-105 transition-transform">
+            <i data-lucide="package-check" class="w-6 h-6"></i>
+          </div>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <h2 class="text-lg font-bold text-slate-900">Shop Manager</h2>
+            <span id="pin-badge-manager" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-800">Open</span>
+          </div>
+          <p class="text-sm text-slate-600 flex-1 mb-5">
+            Log daily sales & stock across all dress categories, track packed TikTok parcels with instant search & download closing PDFs.
+          </p>
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-sm font-semibold text-cyan-700">
+            <span>Enter Shop Console</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
+          </div>
+        </button>
+      </div>
+
+      <!-- Quick Settings Bar on Login -->
+      <div class="mt-6 glass rounded-2xl border border-blue-100 shadow-card p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+            <i data-lucide="smartphone" class="w-4 h-4"></i>
+          </div>
+          <div class="text-xs sm:text-sm text-slate-600">
+            <span class="font-semibold text-slate-900">Local Device Storage Active.</span> Optional 4-digit PINs can be configured per role at any time.
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btn-open-pin-settings-login" class="px-3.5 py-2 rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-xs font-semibold text-blue-700 flex items-center gap-1.5 transition">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i> Manage PINs
+          </button>
+          <button type="button" id="btn-open-leaderboard-login" class="px-3.5 py-2 rounded-xl grad-btn text-white text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="trophy" class="w-3.5 h-3.5"></i> Top Clients
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="view-app" class="hidden min-h-screen flex flex-col">
+    <!-- Top Navigation Bar -->
+    <header id="app-header" class="sticky top-0 z-40 text-white shadow-md grad-dispatch transition-all duration-300">
+      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button type="button" id="btn-go-home" class="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 hover:bg-white/25 transition" title="Back to Role Switcher">
+            <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+              <path d="M8 6H13V21H24V26H8V6Z" fill="white"/>
+              <circle cx="22.5" cy="10.5" r="4" fill="#bae6fd"/>
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-sm sm:text-base tracking-tight truncate">Luku Designs</span>
+              <span id="role-chip" class="hidden sm:inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/20 text-white">Dispatch</span>
+            </div>
+            <p id="header-subtitle" class="text-[11px] text-sky-100 truncate">Receipt Scanner & Daily Courier Reports</p>
+          </div>
+        </div>
+
+        <!-- Desktop Role Menu -->
+        <nav class="hidden md:flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/15">
+          <button type="button" data-nav-role="dispatch" class="nav-desktop-btn px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="scan-line" class="w-3.5 h-3.5"></i> Dispatch
+          </button>
+          <button type="button" data-nav-role="owner" class="nav-desktop-btn px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Executive Director
+          </button>
+          <button type="button" data-nav-role="manager" class="nav-desktop-btn px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="package-check" class="w-3.5 h-3.5"></i> Shop Manager
+          </button>
+          <button type="button" data-nav-role="leaderboard" class="nav-desktop-btn px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="trophy" class="w-3.5 h-3.5"></i> Leaderboard
+          </button>
+        </nav>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btn-settings" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition" title="PIN & Data Settings">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </button>
+          <button type="button" id="btn-logout" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5 transition" title="Switch Role / Sign Out">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Switch</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Content -->
+    <main id="app-content" class="max-w-7xl w-full mx-auto px-4 py-5 flex-1 fade-in"></main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 glass border-t border-blue-100 shadow-lg px-2 py-1.5">
+      <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
+        <button type="button" data-nav-role="dispatch" class="nav-mobile-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold text-slate-500 transition">
+          <i data-lucide="scan-line" class="w-5 h-5 mb-0.5"></i>
+          <span>Dispatch</span>
+        </button>
+        <button type="button" data-nav-role="owner" class="nav-mobile-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold text-slate-500 transition">
+          <i data-lucide="shield-check" class="w-5 h-5 mb-0.5"></i>
+          <span>Director</span>
+        </button>
+        <button type="button" data-nav-role="manager" class="nav-mobile-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold text-slate-500 transition">
+          <i data-lucide="package-check" class="w-5 h-5 mb-0.5"></i>
+          <span>Shop</span>
+        </button>
+        <button type="button" data-nav-role="leaderboard" class="nav-mobile-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold text-slate-500 transition">
+          <i data-lucide="trophy" class="w-5 h-5 mb-0.5"></i>
+          <span>Clients</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Hidden file input for Owner uploading Dispatch JSON -->
+  <input type="file" id="hidden-json-upload" accept=".json,application/json" class="hidden" />
+
+  <script>
+    (() => {
+      'use strict';
+
+      const STORAGE_KEY = 'luku_designs_ops_v1';
+      const TODAY = new Date().toISOString().slice(0, 10);
+
+      const KNOWN_SACCOS = [
+        'Easy Coach', 'Modern Coast', 'Wells Fargo', 'G4S', '2NK Sacco', 'Mololine',
+        'North Rift', 'Transline', 'Ena Coach', 'Super Metro', 'Mash Poa', 'Tahmeed',
+        'Guardian', 'Dreamline', 'Chania', 'Eldoret Express', 'Kaka Travels', 'Fargo Courier',
+        'Mbukinya', 'Climax Coaches', 'Starbus', 'Classic Shuttle', 'Nyamira Express',
+        'Kinatwa', 'Matatu Sacco', 'Githurai Sacco', 'Lopha', 'Rembo', 'Simba Coach',
+        'Coast Bus', 'Buscar', 'Posta Kenya', 'EMS Kenya', 'Glovo', 'Sendy', 'Pick Up Mtaani',
+        'Nairobi Express', 'Prestige Shuttle', 'Nanyuki Cabs', 'Meru Express'
+      ];
+
+      const KNOWN_TOWNS = [
+        'Nairobi', 'Mombasa', 'Kisumu', 'Nakuru', 'Eldoret', 'Thika', 'Nyeri', 'Meru',
+        'Kakamega', 'Machakos', 'Naivasha', 'Kericho', 'Kisii', 'Kitale', 'Bungoma',
+        'Malindi', 'Nanyuki', 'Garissa', 'Embu', 'Karatina', 'Kikuyu', 'Kabete',
+        'Ruiru', 'Kitengela', 'Rongai', 'Athi River', 'Kiambu', 'Limuru', 'Ngong',
+        'Kajiado', 'Voi', 'Kilifi', 'Diani', 'Busia', 'Siaya', 'Migori', 'Homa Bay',
+        'Narok', 'Bomet', 'Nyahururu', 'Isiolo', 'Chuka', 'Maua', 'Webuye', 'Ruaka',
+        'Kasarani', 'Pipeline', 'Syokimau', 'Mlolongo', 'South B', 'South C', 'Westlands'
+      ];
+
+      const FAIL_REASONS = [
+        'Client unreachable', 'Incomplete payment', 'Sacco closed early',
+        'Out of stock', 'Late packing', 'Wrong destination'
+      ];
+
+      function uid(prefix = 'id') {
+        return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function addDays(dateStr, days) {
+        const d = new Date(dateStr + 'T00:00:00');
+        d.setDate(d.getDate() + days);
+        return d.toISOString().slice(0, 10);
+      }
+
+      function formatDisplayDate(dateStr) {
+        if (!dateStr) return '—';
+        try {
+          const d = new Date(dateStr + 'T00:00:00');
+          return d.toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+        } catch {
+          return dateStr;
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function norm(str) {
+        return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      }
+
+      function getDefaultState() {
+        const yest = addDays(TODAY, -1);
+        const twoDays = addDays(TODAY, -2);
+        return {
+          pins: { dispatch: '', owner: '', manager: '' },
+          categories: [
+            { id: 'cat_sweater', name: 'Sweater dresses' },
+            { id: 'cat_cotton', name: 'Cotton dresses / Bodycon' },
+            { id: 'cat_2pcs', name: '2pcs sets' },
+            { id: 'cat_jumpsuit', name: 'Jumpsuits' },
+            { id: 'cat_vimonos', name: 'Vimonos' }
+          ],
+          dispatchReceipts: [
+            {
+              id: 'dr_1',
+              date: TODAY,
+              sacco: 'Easy Coach',
+              phone: '0712...678',
+              parcelNo: 'EC-88421',
+              clientName: 'Grace Wanjiku',
+              destination: 'Nakuru',
+              manualClient: 'Grace Wanjiku',
+              manualDest: 'Nakuru',
+              imageData: '',
+              rawOcr: 'EASY COACH PARCEL\nTo: Grace Wanjiku 0712...678\nDest: Nakuru\nWaybill: EC-88421',
+              createdAt: new Date().toISOString()
+            },
+            {
+              id: 'dr_2',
+              date: TODAY,
+              sacco: 'Modern Coast',
+              phone: '0722...914',
+              parcelNo: 'MC-4109',
+              clientName: 'Amina Hassan',
+              destination: 'Mombasa',
+              manualClient: 'Amina Hassan',
+              manualDest: 'Mombasa',
+              imageData: '',
+              rawOcr: 'MODERN COAST COURIER\nConsignee: Amina Hassan\nTel: 0722...914\nTo: Mombasa\nNo: MC-4109',
+              createdAt: new Date().toISOString()
+            },
+            {
+              id: 'dr_3',
+              date: TODAY,
+              sacco: '2NK Sacco',
+              phone: '0701...332',
+              parcelNo: '2NK-552',
+              clientName: 'Beatrice Muthoni',
+              destination: 'Nyeri',
+              manualClient: 'Beatrice Muthoni',
+              manualDest: 'Nyeri',
+              imageData: '',
+              rawOcr: '2NK SACCO\nClient: Beatrice Muthoni 0701...332\nDest: Nyeri',
+              createdAt: new Date().toISOString()
+            },
+            {
+              id: 'dr_4',
+              date: yest,
+              sacco: 'Ena Coach',
+              phone: '0798...115',
+              parcelNo: 'ENA-3012',
+              clientName: 'Faith Chebet',
+              destination: 'Kisumu',
+              manualClient: 'Faith Chebet',
+              manualDest: 'Kisumu',
+              imageData: '',
+              rawOcr: '',
+              createdAt: new Date().toISOString()
+            },
+            {
+              id: 'dr_5',
+              date: twoDays,
+              sacco: 'Mololine',
+              phone: '0711...402',
+              parcelNo: 'ML-990',
+              clientName: 'Grace Wanjiku',
+              destination: 'Nakuru',
+              manualClient: 'Grace Wanjiku',
+              manualDest: 'Nakuru',
+              imageData: '',
+              rawOcr: '',
+              createdAt: new Date().toISOString()
+            }
+          ],
+          ownerLists: [
+            {
+              id: 'ol_yest',
+              date: yest,
+              title: 'Yesterday Dispatch Batch',
+              items: [
+                {
+                  id: 'oi_y1',
+                  clientName: 'Faith Chebet',
+                  phone: '0798...115',
+                  destination: 'Kisumu',
+                  pieces: 3,
+                  priority: 'normal',
+                  status: 'dispatched',
+                  sacco: 'Ena Coach',
+                  parcelNo: 'ENA-3012',
+                  failReason: ''
+                },
+                {
+                  id: 'oi_y2',
+                  clientName: 'Sharon Akinyi',
+                  phone: '0745...208',
+                  destination: 'Eldoret',
+                  pieces: 2,
+                  priority: 'urgent',
+                  status: 'failed',
+                  sacco: '',
+                  parcelNo: '',
+                  failReason: 'Sacco closed early'
+                }
+              ],
+              reconciledWith: 'Built-in Dispatch Log (' + yest + ')'
+            },
+            {
+              id: 'ol_today',
+              date: TODAY,
+              title: 'Today Delivery Requests',
+              items: [
+                {
+                  id: 'oi_t1',
+                  clientName: 'Sharon Akinyi',
+                  phone: '0745...208',
+                  destination: 'Eldoret',
+                  pieces: 2,
+                  priority: 'urgent',
+                  status: 'pending',
+                  sacco: '',
+                  parcelNo: '',
+                  failReason: 'Carried over: Sacco closed early',
+                  carriedOver: true
+                },
+                {
+                  id: 'oi_t2',
+                  clientName: 'Grace Wanjiku',
+                  phone: '0712...678',
+                  destination: 'Nakuru',
+                  pieces: 4,
+                  priority: 'normal',
+                  status: 'pending',
+                  sacco: '',
+                  parcelNo: '',
+                  failReason: ''
+                },
+                {
+                  id: 'oi_t3',
+                  clientName: 'Amina Hassan',
+                  phone: '0722...914',
+                  destination: 'Mombasa',
+                  pieces: 2,
+                  priority: 'high',
+                  status: 'pending',
+                  sacco: '',
+                  parcelNo: '',
+                  failReason: ''
+                },
+                {
+                  id: 'oi_t4',
+                  clientName: 'Beatrice Muthoni',
+                  phone: '0701...332',
+                  destination: 'Nyeri',
+                  pieces: 1,
+                  priority: 'normal',
+                  status: 'pending',
+                  sacco: '',
+                  parcelNo: '',
+                  failReason: ''
+                },
+                {
+                  id: 'oi_t5',
+                  clientName: 'Mercy Njeri',
+                  phone: '0720...844',
+                  destination: 'Meru',
+                  pieces: 3,
+                  priority: 'normal',
+                  status: 'pending',
+                  sacco: '',
+                  parcelNo: '',
+                  failReason: ''
+                }
+              ],
+              reconciledWith: null
+            }
+          ],
+          shopLogs: [
+            {
+              date: TODAY,
+              items: {
+                cat_sweater: { sold: 6, restocked: 0, remaining: 18 },
+                cat_cotton: { sold: 9, restocked: 10, remaining: 24 },
+                cat_2pcs: { sold: 4, restocked: 0, remaining: 11 },
+                cat_jumpsuit: { sold: 3, restocked: 5, remaining: 14 },
+                cat_vimonos: { sold: 5, restocked: 0, remaining: 9 }
+              },
+              updatedAt: new Date().toISOString()
+            },
+            {
+              date: yest,
+              items: {
+                cat_sweater: { sold: 4, restocked: 0, remaining: 24 },
+                cat_cotton: { sold: 7, restocked: 0, remaining: 23 },
+                cat_2pcs: { sold: 5, restocked: 6, remaining: 15 },
+                cat_jumpsuit: { sold: 2, restocked: 0, remaining: 12 },
+                cat_vimonos: { sold: 3, restocked: 4, remaining: 14 }
+              },
+              updatedAt: new Date().toISOString()
+            }
+          ],
+          packedParcels: [
+            { id: 'pp_1', date: TODAY, tiktokName: '@grace.styles', clientName: 'Grace Wanjiku', pieces: 4, notes: '2 Sweater, 2 Bodycon' },
+            { id: 'pp_2', date: TODAY, tiktokName: '@amina_chic', clientName: 'Amina Hassan', pieces: 2, notes: '2pcs set & Vimono' },
+            { id: 'pp_3', date: TODAY, tiktokName: '@sharon.ke', clientName: 'Sharon Akinyi', pieces: 2, notes: 'Priority carry-over' },
+            { id: 'pp_4', date: yest, tiktokName: '@grace.styles', clientName: 'Grace Wanjiku', pieces: 2, notes: 'Jumpsuit order' },
+            { id: 'pp_5', date: yest, tiktokName: '@faith_glow', clientName: 'Faith Chebet', pieces: 3, notes: 'Cotton dresses' },
+            { id: 'pp_6', date: twoDays, tiktokName: '@grace.styles', clientName: 'Grace Wanjiku', pieces: 3, notes: 'Repeat buyer' }
+          ],
+          manualClients: [
+            { name: 'Lucy Wangari', orders: 5, pieces: 11, lastDate: twoDays, note: 'Walk-in VIP' }
+          ]
+        };
+      }
+
+      let state = loadState();
+
+      // UI transient state
+      const ui = {
+        activeRole: null, // 'dispatch' | 'owner' | 'manager' | 'leaderboard'
+        dispatchDate: TODAY,
+        dispatchDraft: {
+          imageData: '',
+          sacco: '',
+          phone: '',
+          parcelNo: '',
+          ocrClient: '',
+          ocrDest: '',
+          manualClient: '',
+          manualDest: '',
+          date: TODAY,
+          rawOcr: '',
+          scanning: false,
+          scanProgress: 0,
+          scanStatus: '',
+          editingId: null
+        },
+        ownerTab: 'list', // 'list' | 'reconcile' | 'history'
+        ownerListId: null,
+        ownerReconcileSource: null, // imported json or built-in
+        ownerReconcileExtras: [],
+        managerDate: TODAY,
+        managerTab: 'stock', // 'stock' | 'packed'
+        tiktokSearch: '',
+        clientSearch: ''
+      };
+
+      // Pick latest owner list on init
+      if (state.ownerLists.length > 0) {
+        const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
+        ui.ownerListId = sorted[0].id;
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return getDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.dispatchReceipts)) return getDefaultState();
+          return parsed;
+        } catch {
+          return getDefaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          showToast('Storage almost full. Try using smaller photos.', 'warning');
+        }
+      }
+
+      // ---- Toast & Modal Helpers ----
+      function showToast(msg, type = 'info') {
+        const c = document.getElementById('toast-container');
+        if (!c) return;
+        const colors = {
+          success: 'bg-emerald-600 text-white border-emerald-500',
+          error: 'bg-rose-600 text-white border-rose-500',
+          warning: 'bg-amber-500 text-white border-amber-400',
+          info: 'bg-slate-900 text-white border-blue-500'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-xl border text-xs font-semibold flex items-center gap-2 fade-in ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        c.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 3000);
+      }
+
+      function openModal(html, maxWidth = 'max-w-lg') {
+        const root = document.getElementById('modal-root');
+        const card = document.getElementById('modal-card');
+        card.className = `bg-white rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto border border-blue-100 fade-in`;
+        card.innerHTML = html;
+        root.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function closeModal() {
+        document.getElementById('modal-root').classList.add('hidden');
+      }
+
+      document.getElementById('modal-root').addEventListener('click', (e) => {
+        if (e.target.id === 'modal-root') closeModal();
+      });
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('Copied summary to clipboard!', 'success')).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Copied summary to clipboard!', 'success');
+        } catch {
+          showToast('Could not copy automatically.', 'warning');
+        }
+        ta.remove();
+      }
+
+      // ---- PIN Access Control ----
+      function roleLabel(role) {
+        return {
+          dispatch: 'Dispatch Team',
+          owner: 'Executive Director',
+          manager: 'Shop Manager',
+          leaderboard: 'Client Leaderboard'
+        }[role] || role;
+      }
+
+      function updateLoginPinBadges() {
+        ['dispatch', 'owner', 'manager'].forEach((r) => {
+          const el = document.getElementById('pin-badge-' + r);
+          if (!el) return;
+          if (state.pins && state.pins[r]) {
+            el.textContent = 'PIN Locked';
+            el.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+          } else {
+            el.textContent = 'Open';
+            el.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700';
+          }
+        });
+      }
+
+      function requestRoleAccess(role) {
+        const pin = (state.pins && state.pins[role]) ? String(state.pins[role]).trim() : '';
+        if (!pin || role === 'leaderboard') {
+          enterRole(role);
+          return;
+        }
+        openModal(`
+          <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+                  <i data-lucide="lock" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-slate-900">Enter 4-Digit PIN</h3>
+                  <p class="text-xs text-slate-500">${escapeHtml(roleLabel(role))}</p>
+                </div>
+              </div>
+              <button type="button" id="pin-close" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="pin-verify-form" class="space-y-4">
+              <input type="password" inputmode="numeric" maxlength="6" id="pin-verify-input" class="input-clean text-center text-2xl tracking-[0.4em] font-bold" placeholder="••••" autofocus />
+              <p id="pin-verify-err" class="hidden text-xs font-semibold text-rose-600 text-center">Incorrect PIN. Please try again.</p>
+              <button type="submit" class="w-full py-2.5 rounded-xl grad-btn text-white font-semibold text-sm">Unlock ${escapeHtml(roleLabel(role))}</button>
+            </form>
+          </div>
+        `, 'max-w-xs');
+        document.getElementById('pin-close').addEventListener('click', closeModal);
+        document.getElementById('pin-verify-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = document.getElementById('pin-verify-input').value.trim();
+          if (val === pin) {
+            closeModal();
+            enterRole(role);
+          } else {
+            document.getElementById('pin-verify-err').classList.remove('hidden');
+          }
+        });
+      }
+
+      function openSettingsModal() {
+        openModal(`
+          <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-lg text-slate-900">PIN Security & Device Data</h3>
+                <p class="text-xs text-slate-500">Leave a PIN blank to keep that portal one-tap open.</p>
+              </div>
+              <button type="button" id="set-close" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="pin-settings-form" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Dispatch Team PIN (optional, 4 digits)</label>
+                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-dispatch" value="${escapeHtml(state.pins.dispatch || '')}" class="input-clean" placeholder="e.g. 1234 (blank = no PIN)" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Executive Director PIN (optional, 4 digits)</label>
+                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-owner" value="${escapeHtml(state.pins.owner || '')}" class="input-clean" placeholder="e.g. 2026 (blank = no PIN)" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Shop Manager PIN (optional, 4 digits)</label>
+                <input type="text" inputmode="numeric" maxlength="6" id="set-pin-manager" value="${escapeHtml(state.pins.manager || '')}" class="input-clean" placeholder="e.g. 5678 (blank = no PIN)" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl grad-btn text-white font-semibold text-sm mt-2">Save PIN Settings</button>
+            </form>
+
+            <div class="mt-5 pt-4 border-t border-slate-100 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-slate-600">Full Local Backup</span>
+                <div class="flex gap-2">
+                  <button type="button" id="btn-export-all" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Export JSON</button>
+                  <button type="button" id="btn-reset-demo" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">Reset Sample Data</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `);
+        document.getElementById('set-close').addEventListener('click', closeModal);
+        document.getElementById('pin-settings-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.pins.dispatch = document.getElementById('set-pin-dispatch').value.trim();
+          state.pins.owner = document.getElementById('set-pin-owner').value.trim();
+          state.pins.manager = document.getElementById('set-pin-manager').value.trim();
+          saveState();
+          updateLoginPinBadges();
+          closeModal();
+          showToast('PIN settings saved!', 'success');
+        });
+        document.getElementById('btn-export-all').addEventListener('click', () => {
+          downloadJsonFile(state, `LukuDesigns_FullBackup_${TODAY}.json`);
+          showToast('Backup exported!', 'success');
+        });
+        document.getElementById('btn-reset-demo').addEventListener('click', () => {
+          state = getDefaultState();
+          saveState();
+          ui.ownerListId = state.ownerLists[state.ownerLists.length - 1].id;
+          updateLoginPinBadges();
+          closeModal();
+          if (ui.activeRole) renderActiveView();
+          showToast('Sample data restored.', 'info');
+        });
+      }
+
+      function enterRole(role) {
+        ui.activeRole = role;
+        document.getElementById('view-login').classList.add('hidden');
+        document.getElementById('view-app').classList.remove('hidden');
+
+        const header = document.getElementById('app-header');
+        const chip = document.getElementById('role-chip');
+        const sub = document.getElementById('header-subtitle');
+
+        header.classList.remove('grad-dispatch', 'grad-owner', 'grad-manager', 'grad-hero');
+        if (role === 'dispatch') {
+          header.classList.add('grad-dispatch');
+          chip.textContent = 'Dispatch Team';
+          sub.textContent = 'Receipt OCR Scanner & Daily Courier Reports';
+        } else if (role === 'owner') {
+          header.classList.add('grad-owner');
+          chip.textContent = 'Executive Director';
+          sub.textContent = 'Delivery Reconciliation, Priority Carry-Over & Filing';
+        } else if (role === 'manager') {
+          header.classList.add('grad-manager');
+          chip.textContent = 'Shop Manager';
+          sub.textContent = 'Daily Stock Log & TikTok Packed Parcels';
+        } else {
+          header.classList.add('grad-hero');
+          chip.textContent = 'Leaderboard';
+          sub.textContent = 'Top Clients & Repeat Order Tracker';
+        }
+
+        // Update active nav highlight
+        document.querySelectorAll('.nav-desktop-btn').forEach((btn) => {
+          const isActive = btn.dataset.navRole === role;
+          btn.className = `nav-desktop-btn px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${isActive ? 'bg-white text-blue-900 shadow-sm' : 'text-white/85 hover:bg-white/15 hover:text-white'}`;
+        });
+        document.querySelectorAll('.nav-mobile-btn').forEach((btn) => {
+          const isActive = btn.dataset.navRole === role;
+          btn.className = `nav-mobile-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold transition ${isActive ? 'text-blue-700 bg-blue-50' : 'text-slate-500 hover:bg-slate-50'}`;
+        });
+
+        renderActiveView();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderActiveView() {
+        const container = document.getElementById('app-content');
+        container.classList.remove('fade-in');
+        void container.offsetWidth;
+        container.classList.add('fade-in');
+
+        if (ui.activeRole === 'dispatch') renderDispatch(container);
+        else if (ui.activeRole === 'owner') renderOwner(container);
+        else if (ui.activeRole === 'manager') renderManager(container);
+        else if (ui.activeRole === 'leaderboard') renderLeaderboard(container);
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ---- Image Compression (keeps localStorage small & fast!) ----
+      function compressImageFile(file, maxW = 900, quality = 0.65) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const scale = Math.min(1, maxW / img.width);
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.onerror = () => resolve(ev.target.result);
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // ---- Smart Receipt OCR Text Parser (Kenyan Sacco & Courier Receipts) ----
+      function parseReceiptText(text) {
+        const raw = String(text || '');
+        const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+        // 1. Sacco / Courier
+        let sacco = '';
+        for (const known of KNOWN_SACCOS) {
+          if (raw.toLowerCase().includes(known.toLowerCase())) {
+            sacco = known;
+            break;
+          }
+        }
+        if (!sacco) {
+          const saccoLine = lines.find(l => /(sacco|courier|express|coach|shuttle|travels|parcel|cargo)/i.test(l));
+          if (saccoLine) sacco = saccoLine.replace(/[^a-zA-Z0-9\s&-]/g, '').trim().slice(0, 32);
+        }
+
+        // 2. Phone / Masked Phone (supports 0712...678, 0712****678, 0712345678, +2547...)
+        let phone = '';
+        const maskedMatch = raw.match(/(?:\+?254|0)[17]\d{1,2}[\.\*\-\sXx]{2,6}\d{2,4}/);
+        const fullMatch = raw.match(/(?:\+?254|0)[17]\d{8}\b/);
+        if (maskedMatch) phone = maskedMatch[0].replace(/\s+/g, '');
+        else if (fullMatch) phone = fullMatch[0];
+
+        // 2b. Parcel / Receipt No
+        let parcelNo = '';
+        const pMatch = raw.match(/(?:waybill|receipt|parcel|ref|no\.?|ticket|inv)[\s:#\-]*([A-Z0-9\-]{3,14})/i);
+        if (pMatch) parcelNo = pMatch[1].toUpperCase();
+
+        // 3. Client Name (1 or 2 names)
+        let clientName = '';
+        const nameMatch = raw.match(/(?:consignee|receiver|recipient|client|customer|name|to)[\s:.\-]+([A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){0,2})/i);
+        if (nameMatch) {
+          const candidate = nameMatch[1].trim();
+          if (!KNOWN_TOWNS.some(t => t.toLowerCase() === candidate.toLowerCase())) {
+            clientName = candidate;
+          }
+        }
+
+        // 4. Destination
+        let destination = '';
+        const destMatch = raw.match(/(?:dest(?:ination)?|town|branch|station|route|deliver to|to)[\s:.\-]+([A-Za-z\s]{3,20})/i);
+        if (destMatch) {
+          const dCand = destMatch[1].trim().split(/[\r\n,]/)[0].trim();
+          const matchedTown = KNOWN_TOWNS.find(t => dCand.toLowerCase().includes(t.toLowerCase()));
+          if (matchedTown) destination = matchedTown;
+        }
+        if (!destination) {
+          for (const town of KNOWN_TOWNS) {
+            const re = new RegExp('\\b' + town + '\\b', 'i');
+            if (re.test(raw)) {
+              destination = town;
+              break;
+            }
+          }
+        }
+
+        return { sacco, phone, parcelNo, clientName, destination };
+      }
+
+      async function runOcrScan(imageDataUrl) {
+        ui.dispatchDraft.scanning = true;
+        ui.dispatchDraft.scanProgress = 5;
+        ui.dispatchDraft.scanStatus = 'Starting receipt scanner...';
+        renderActiveView();
+
+        try {
+          if (!window.Tesseract) {
+            throw new Error('OCR library unavailable offline');
+          }
+          const result = await Tesseract.recognize(imageDataUrl, 'eng', {
+            logger: (m) => {
+              if (m.status === 'recognizing text') {
+                ui.dispatchDraft.scanProgress = Math.max(10, Math.round((m.progress || 0) * 100));
+                ui.dispatchDraft.scanStatus = `Scanning receipt... ${ui.dispatchDraft.scanProgress}%`;
+                const bar = document.getElementById('ocr-bar');
+                const txt = document.getElementById('ocr-status-txt');
+                if (bar) bar.style.width = ui.dispatchDraft.scanProgress + '%';
+                if (txt) txt.textContent = ui.dispatchDraft.scanStatus;
+              } else {
+                ui.dispatchDraft.scanStatus = m.status || 'Analyzing image...';
+                const txt = document.getElementById('ocr-status-txt');
+                if (txt) txt.textContent = ui.dispatchDraft.scanStatus;
+              }
+            }
+          });
+          const text = result.data.text || '';
+          ui.dispatchDraft.rawOcr = text;
+          const parsed = parseReceiptText(text);
+          if (parsed.sacco) ui.dispatchDraft.sacco = parsed.sacco;
+          if (parsed.phone) ui.dispatchDraft.phone = parsed.phone;
+          if (parsed.parcelNo) ui.dispatchDraft.parcelNo = parsed.parcelNo;
+          if (parsed.clientName) ui.dispatchDraft.ocrClient = parsed.clientName;
+          if (parsed.destination) ui.dispatchDraft.ocrDest = parsed.destination;
+          ui.dispatchDraft.scanning = false;
+          ui.dispatchDraft.scanProgress = 100;
+          ui.dispatchDraft.scanStatus = 'Scan complete! Review & edit below.';
+          showToast('Receipt scanned! Check & confirm the 4 details.', 'success');
+        } catch (err) {
+          ui.dispatchDraft.scanning = false;
+          ui.dispatchDraft.scanStatus = 'Auto-scan unavailable — please enter details manually beside the photo.';
+          showToast('Please enter receipt details manually.', 'warning');
+        }
+        renderActiveView();
+      }
+
+      // ---- Download JSON Helper ----
+      function downloadJsonFile(obj, filename) {
+        const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // ---- PDF Generation (Small Vector PDFs via jsPDF) ----
+      function createBrandedPdfDoc(title, subtitle, reportRef) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+        // Blue gradient-feel top header band
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, 210, 28, 'F');
+        doc.setFillColor(29, 78, 216);
+        doc.rect(0, 24, 210, 4, 'F');
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(17);
+        doc.text('LUKU DESIGNS', 14, 12);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.5);
+        doc.setTextColor(186, 230, 253);
+        doc.text(title, 14, 18.5);
+
+        doc.setFontSize(8.5);
+        doc.setTextColor(226, 232, 240);
+        doc.text(reportRef, 196, 12, { align: 'right' });
+        doc.text(subtitle, 196, 18.5, { align: 'right' });
+        return doc;
+      }
+
+      function addPdfFooter(doc) {
+        const pages = doc.internal.getNumberOfPages();
+        for (let i = 1; i <= pages; i++) {
+          doc.setPage(i);
+          doc.setFontSize(7.5);
+          doc.setTextColor(100, 116, 139);
+          doc.text(`Luku Designs — Official Business Record • Generated ${new Date().toLocaleString('en-KE')}`, 14, 289);
+          doc.text(`Page ${i} of ${pages}`, 196, 289, { align: 'right' });
+        }
+      }
+
+      function downloadDispatchPdf(dateStr) {
+        if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
+        const list = state.dispatchReceipts.filter(r => r.date === dateStr);
+        if (list.length === 0) { showToast('No receipts for this date to export.', 'warning'); return; }
+        const doc = createBrandedPdfDoc(
+          'Daily Dispatch & Courier Report',
+          formatDisplayDate(dateStr),
+          `REF: LD-DSP-${dateStr.replace(/-/g, '')}`
+        );
+
+        const saccos = [...new Set(list.map(r => r.sacco || 'Unspecified'))];
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Summary: ${list.length} Parcel(s) Dispatched  |  Couriers/Saccos: ${saccos.join(', ')}`, 14, 38);
+
+        const rows = list.map((r, idx) => [
+          idx + 1,
+          r.manualClient || r.clientName || '—',
+          r.phone || '—',
+          r.sacco || '—',
+          r.parcelNo || '—',
+          r.manualDest || r.destination || '—'
+        ]);
+
+        doc.autoTable({
+          startY: 43,
+          head: [['#', 'Client Name', 'Phone / Number', 'Sacco / Courier', 'Parcel / Ref No.', 'Destination']],
+          body: rows,
+          theme: 'grid',
+          headStyles: { fillColor: [29, 78, 216], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.5 },
+          alternateRowStyles: { fillColor: [240, 246, 255] },
+          columnStyles: { 0: { cellWidth: 10, halign: 'center' } }
+        });
+
+        addPdfFooter(doc);
+        doc.save(`LukuDesigns_Dispatch_${dateStr}.pdf`);
+        showToast('Small PDF report downloaded!', 'success');
+      }
+
+      function downloadOwnerCombinedPdf(listObj) {
+        if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
+        const doc = createBrandedPdfDoc(
+          'Executive Director — Combined Delivery & Exception Report',
+          formatDisplayDate(listObj.date),
+          `REF: LD-DIR-${listObj.date.replace(/-/g, '')}`
+        );
+
+        const dispatched = listObj.items.filter(i => i.status === 'dispatched');
+        const failed = listObj.items.filter(i => i.status === 'failed');
+        const pending = listObj.items.filter(i => i.status === 'pending');
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`${listObj.title}`, 14, 38);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.text(`Total Expected: ${listObj.items.length}   |   Dispatched: ${dispatched.length}   |   Failed/Carry-Over: ${failed.length}   |   Pending: ${pending.length}`, 14, 44);
+        if (listObj.reconciledWith) {
+          doc.setTextColor(29, 78, 216);
+          doc.text(`Reconciled against: ${listObj.reconciledWith}`, 14, 49);
+        }
+
+        const rows = listObj.items.map((item, idx) => [
+          idx + 1,
+          item.clientName,
+          item.destination,
+          item.pieces ? String(item.pieces) : '—',
+          item.priority.toUpperCase(),
+          item.status.toUpperCase(),
+          item.status === 'dispatched' ? `${item.sacco || ''} ${item.parcelNo || ''}`.trim() || 'Sent' : (item.failReason || '—')
+        ]);
+
+        doc.autoTable({
+          startY: 54,
+          head: [['#', 'Client Name', 'Destination', 'Pcs', 'Priority', 'Status', 'Courier / Failure Reason']],
+          body: rows,
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8, textColor: [30, 41, 59], cellPadding: 2.3 },
+          alternateRowStyles: { fillColor: [241, 245, 249] },
+          columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 3: { cellWidth: 10, halign: 'center' } }
+        });
+
+        addPdfFooter(doc);
+        doc.save(`LukuDesigns_ExecutiveReport_${listObj.date}.pdf`);
+        showToast('Combined filing PDF downloaded!', 'success');
+      }
+
+      function downloadManagerPdf(dateStr) {
+        if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
+        const doc = createBrandedPdfDoc(
+          'Shop Manager — Daily Closing Stock & Packed Parcels',
+          formatDisplayDate(dateStr),
+          `REF: LD-SHP-${dateStr.replace(/-/g, '')}`
+        );
+
+        const log = getOrCreateShopLog(dateStr);
+        const packed = state.packedParcels.filter(p => p.date === dateStr);
+
+        let totalSold = 0, totalRem = 0;
+        const stockRows = state.categories.map((cat, idx) => {
+          const entry = log.items[cat.id] || { sold: 0, restocked: 0, remaining: 0 };
+          totalSold += Number(entry.sold || 0);
+          totalRem += Number(entry.remaining || 0);
+          return [idx + 1, cat.name, String(entry.sold || 0), String(entry.restocked || 0), String(entry.remaining || 0)];
+        });
+        stockRows.push(['', 'TOTALS', String(totalSold), '', String(totalRem)]);
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.text('1. Daily Sales & Stock Closing', 14, 38);
+
+        doc.autoTable({
+          startY: 42,
+          head: [['#', 'Category', 'Sold Today', 'Restocked', 'Stock Left']],
+          body: stockRows,
+          theme: 'grid',
+          headStyles: { fillColor: [3, 105, 161], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.5 },
+          alternateRowStyles: { fillColor: [240, 249, 255] },
+          columnStyles: { 0: { cellWidth: 10, halign: 'center' } }
+        });
+
+        const nextY = doc.lastAutoTable.finalY + 10;
+        const totalPackedPcs = packed.reduce((s, p) => s + Number(p.pieces || 0), 0);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.text(`2. Packed Parcels (${packed.length} Parcels, ${totalPackedPcs} Pieces Total)`, 14, nextY);
+
+        const packedRows = packed.length
+          ? packed.map((p, i) => [i + 1, p.tiktokName, p.clientName || '—', String(p.pieces || 0), p.notes || '—'])
+          : [['—', 'No packed parcels logged for this date', '—', '0', '—']];
+
+        doc.autoTable({
+          startY: nextY + 4,
+          head: [['#', 'TikTok Name', 'Client Name', 'Pieces', 'Notes']],
+          body: packedRows,
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.5 },
+          alternateRowStyles: { fillColor: [241, 245, 249] },
+          columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 3: { cellWidth: 16, halign: 'center' } }
+        });
+
+        addPdfFooter(doc);
+        doc.save(`LukuDesigns_ShopClosing_${dateStr}.pdf`);
+        showToast('Shop closing PDF downloaded!', 'success');
+      }
+
+      // ================================================================
+      // PORTAL 1: DISPATCH TEAM
+      // ================================================================
+      function renderDispatch(container) {
+        const d = ui.dispatchDraft;
+        const allDates = [...new Set([TODAY, ui.dispatchDate, ...state.dispatchReceipts.map(r => r.date)])].sort((a, b) => b.localeCompare(a));
+        const dateReceipts = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+        const uniqueSaccos = [...new Set(dateReceipts.map(r => r.sacco).filter(Boolean))];
+
+        container.innerHTML = `
+          <div class="space-y-5">
+            <!-- Stats Strip -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Selected Date</p>
+                <p class="text-sm sm:text-base font-bold text-slate-900 mt-1 truncate">${escapeHtml(formatDisplayDate(ui.dispatchDate))}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Parcels Logged</p>
+                <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${dateReceipts.length}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Saccos Used</p>
+                <p class="text-2xl font-extrabold text-sky-600 mt-0.5">${uniqueSaccos.length}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">All-Time Receipts</p>
+                <p class="text-2xl font-extrabold text-slate-800 mt-0.5">${state.dispatchReceipts.length}</p>
+              </div>
+            </div>
+
+            <!-- Receipt Scanner + Manual Override Form -->
+            <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+              <div class="px-5 py-3.5 bg-gradient-to-r from-blue-50 to-sky-50 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg grad-dispatch text-white flex items-center justify-center">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <h2 class="text-sm sm:text-base font-bold text-slate-900">${d.editingId ? 'Edit Receipt Entry' : 'Scan Sacco Receipt & Add Dispatch Details'}</h2>
+                    <p class="text-[11px] text-slate-600">Upload a receipt photo for OCR auto-scan, then verify or override the details beside it.</p>
+                  </div>
+                </div>
+                ${d.editingId ? `<button type="button" id="btn-cancel-edit-dispatch" class="text-xs font-semibold text-rose-600 hover:underline">Cancel Edit</button>` : ''}
+              </div>
+
+              <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Left: Photo Upload & OCR Preview -->
+                <div class="lg:col-span-5 flex flex-col gap-3">
+                  <label class="cursor-pointer group relative border-2 border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-2xl p-4 flex flex-col items-center justify-center text-center transition min-h-[190px]">
+                    <input type="file" id="dispatch-file-input" accept="image/*" capture="environment" class="hidden" />
+                    ${d.imageData
+                      ? `<img src="${d.imageData}" alt="Receipt preview" class="max-h-56 w-auto rounded-xl shadow-sm object-contain" />
+                         <span class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Tap to replace photo</span>`
+                      : `<div class="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mb-2 group-hover:scale-105 transition">
+                           <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                         </div>
+                         <p class="text-sm font-bold text-slate-800">Upload or Snap Receipt</p>
+                         <p class="text-xs text-slate-500 mt-1">Auto-detects Sacco, masked phone (0712...678), client name & destination</p>`
+                    }
+                  </label>
+
+                  ${d.scanning || d.scanStatus ? `
+                    <div class="bg-slate-50 border border-blue-100 rounded-xl p-3">
+                      <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1.5">
+                        <span id="ocr-status-txt">${escapeHtml(d.scanStatus)}</span>
+                        <span>${d.scanProgress}%</span>
+                      </div>
+                      <div class="w-full h-2 bg-blue-100 rounded-full overflow-hidden">
+                        <div id="ocr-bar" class="h-full grad-dispatch transition-all duration-200" style="width:${d.scanProgress}%"></div>
+                      </div>
+                    </div>
+                  ` : ''}
+
+                  ${d.rawOcr ? `
+                    <details class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                      <summary class="cursor-pointer font-semibold text-slate-700">View raw OCR text</summary>
+                      <pre class="mt-2 whitespace-pre-wrap text-[11px] text-slate-600 font-mono max-h-32 overflow-y-auto">${escapeHtml(d.rawOcr)}</pre>
+                    </details>
+                  ` : ''}
+                </div>
+
+                <!-- Right: Smart Extracted Fields + Dispatch Guy's 2 Inputs -->
+                <form id="dispatch-entry-form" class="lg:col-span-7 space-y-3.5">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">1. Sacco / Courier Used *</label>
+                      <input type="text" id="d-sacco" list="sacco-suggestions" value="${escapeHtml(d.sacco)}" class="input-clean" placeholder="e.g. Easy Coach, 2NK Sacco" required />
+                      <datalist id="sacco-suggestions">
+                        ${KNOWN_SACCOS.map(s => `<option value="${escapeHtml(s)}"></option>`).join('')}
+                      </datalist>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">2. Phone / Masked Number</label>
+                      <input type="text" id="d-phone" value="${escapeHtml(d.phone)}" class="input-clean" placeholder="e.g. 0712...678 or 0712345678" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">3. Name on Receipt (1 or 2 names)</label>
+                      <input type="text" id="d-ocr-client" value="${escapeHtml(d.ocrClient)}" class="input-clean" placeholder="Auto-filled from receipt" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">4. Destination on Receipt</label>
+                      <input type="text" id="d-ocr-dest" list="town-suggestions" value="${escapeHtml(d.ocrDest)}" class="input-clean" placeholder="Auto-filled from receipt" />
+                    </div>
+                  </div>
+
+                  <div class="p-3.5 rounded-xl bg-gradient-to-r from-blue-50 to-sky-50 border border-blue-200">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-blue-800 mb-2 flex items-center gap-1.5">
+                      <i data-lucide="pen-line" class="w-3.5 h-3.5"></i> Dispatch Confirmation Inputs (Merged into Final Report)
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Whose parcel is this? *</label>
+                        <input type="text" id="d-manual-client" value="${escapeHtml(d.manualClient || d.ocrClient)}" class="input-clean" placeholder="Client full name" required />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Where are we sending to? *</label>
+                        <input type="text" id="d-manual-dest" list="town-suggestions" value="${escapeHtml(d.manualDest || d.ocrDest)}" class="input-clean" placeholder="Town / Destination" required />
+                      </div>
+                    </div>
+                  </div>
+
+                  <datalist id="town-suggestions">
+                    ${KNOWN_TOWNS.map(t => `<option value="${escapeHtml(t)}"></option>`).join('')}
+                  </datalist>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Parcel / Receipt Number</label>
+                      <input type="text" id="d-parcel-no" value="${escapeHtml(d.parcelNo)}" class="input-clean" placeholder="e.g. EC-88421" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Dispatch Date</label>
+                      <input type="date" id="d-date" value="${escapeHtml(d.date)}" class="input-clean" required />
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button type="submit" class="px-5 py-2.5 rounded-xl grad-btn text-white font-semibold text-sm flex items-center gap-2">
+                      <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                      <span>${d.editingId ? 'Save Changes' : 'Add to Dispatch Report'}</span>
+                    </button>
+                    <button type="button" id="btn-clear-draft" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold text-sm">
+                      Clear Form
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </section>
+
+            <!-- Date-Organized Report & Exports -->
+            <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <h2 class="text-base font-bold text-slate-900">Daily Dispatch Report</h2>
+                  <select id="dispatch-date-filter" class="input-clean !w-auto !py-1.5 text-xs font-semibold">
+                    ${allDates.map(dt => `<option value="${dt}" ${dt === ui.dispatchDate ? 'selected' : ''}>${escapeHtml(formatDisplayDate(dt))} (${state.dispatchReceipts.filter(r => r.date === dt).length})</option>`).join('')}
+                  </select>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="btn-preview-dispatch-report" class="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Generate Report
+                  </button>
+                  <button type="button" id="btn-dl-dispatch-pdf" class="px-3.5 py-2 rounded-xl grad-btn text-white text-xs font-bold flex items-center gap-1.5">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF
+                  </button>
+                  <button type="button" id="btn-dl-dispatch-json" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition" title="Tiny data file for exact matching on the Executive Director side">
+                    <i data-lucide="file-json" class="w-3.5 h-3.5"></i> Data (.json)
+                  </button>
+                  <button type="button" id="btn-share-dispatch" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share
+                  </button>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr class="bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs uppercase tracking-wider">
+                      <th class="py-3 px-3 text-center w-10">#</th>
+                      <th class="py-3 px-3 text-left">Client Name</th>
+                      <th class="py-3 px-3 text-left">Phone / Number</th>
+                      <th class="py-3 px-3 text-left">Sacco / Courier</th>
+                      <th class="py-3 px-3 text-left">Parcel No.</th>
+                      <th class="py-3 px-3 text-left">Destination</th>
+                      <th class="py-3 px-3 text-center w-24">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-sm">
+                    ${dateReceipts.length === 0
+                      ? `<tr><td colspan="7" class="py-10 text-center text-slate-400 text-sm">No receipts uploaded for ${escapeHtml(formatDisplayDate(ui.dispatchDate))}. Upload a receipt above to start!</td></tr>`
+                      : dateReceipts.map((r, i) => `
+                        <tr class="hover:bg-blue-50/50 transition">
+                          <td class="py-3 px-3 text-center font-bold text-blue-700">${i + 1}</td>
+                          <td class="py-3 px-3 font-semibold text-slate-900">
+                            ${escapeHtml(r.manualClient || r.clientName)}
+                            ${r.imageData ? `<span class="ml-1.5 inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">Photo</span>` : ''}
+                          </td>
+                          <td class="py-3 px-3 font-mono text-xs text-slate-700">${escapeHtml(r.phone || '—')}</td>
+                          <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold">${escapeHtml(r.sacco || '—')}</span></td>
+                          <td class="py-3 px-3 font-mono text-xs text-slate-700">${escapeHtml(r.parcelNo || '—')}</td>
+                          <td class="py-3 px-3 text-slate-700 font-medium">${escapeHtml(r.manualDest || r.destination || '—')}</td>
+                          <td class="py-3 px-3 text-center">
+                            <div class="inline-flex items-center gap-1">
+                              <button type="button" data-edit-dr="${r.id}" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-100 transition" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                              <button type="button" data-del-dr="${r.id}" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-100 transition" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            </div>
+                          </td>
+                        </tr>
+                      `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        `;
+
+        // Wire Dispatch events
+        const fileInput = document.getElementById('dispatch-file-input');
+        fileInput.addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          // Save current form edits before scanning
+          syncDispatchDraftInputs();
+          const dataUrl = await compressImageFile(file);
+          ui.dispatchDraft.imageData = dataUrl;
+          await runOcrScan(dataUrl);
+        });
+
+        const ocrClientEl = document.getElementById('d-ocr-client');
+        const manualClientEl = document.getElementById('d-manual-client');
+        ocrClientEl.addEventListener('input', () => {
+          if (!manualClientEl.dataset.touched) manualClientEl.value = ocrClientEl.value;
+        });
+        manualClientEl.addEventListener('input', () => { manualClientEl.dataset.touched = '1'; });
+
+        const ocrDestEl = document.getElementById('d-ocr-dest');
+        const manualDestEl = document.getElementById('d-manual-dest');
+        ocrDestEl.addEventListener('input', () => {
+          if (!manualDestEl.dataset.touched) manualDestEl.value = ocrDestEl.value;
+        });
+        manualDestEl.addEventListener('input', () => { manualDestEl.dataset.touched = '1'; });
+
+        document.getElementById('dispatch-entry-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          syncDispatchDraftInputs();
+          const entry = {
+            id: d.editingId || uid('dr'),
+            date: d.date || TODAY,
+            sacco: d.sacco.trim(),
+            phone: d.phone.trim(),
+            parcelNo: d.parcelNo.trim(),
+            clientName: (d.ocrClient || d.manualClient).trim(),
+            destination: (d.ocrDest || d.manualDest).trim(),
+            manualClient: (d.manualClient || d.ocrClient).trim(),
+            manualDest: (d.manualDest || d.ocrDest).trim(),
+            imageData: d.imageData,
+            rawOcr: d.rawOcr,
+            createdAt: new Date().toISOString()
+          };
+          if (d.editingId) {
+            const idx = state.dispatchReceipts.findIndex(r => r.id === d.editingId);
+            if (idx >= 0) state.dispatchReceipts[idx] = entry;
+            showToast('Dispatch entry updated!', 'success');
+          } else {
+            state.dispatchReceipts.push(entry);
+            showToast('Receipt added to dispatch report!', 'success');
+          }
+          ui.dispatchDate = entry.date;
+          resetDispatchDraft();
+          saveState();
+          renderActiveView();
+        });
+
+        document.getElementById('btn-clear-draft').addEventListener('click', () => {
+          resetDispatchDraft();
+          renderActiveView();
+        });
+
+        const cancelEdit = document.getElementById('btn-cancel-edit-dispatch');
+        if (cancelEdit) cancelEdit.addEventListener('click', () => { resetDispatchDraft(); renderActiveView(); });
+
+        document.getElementById('dispatch-date-filter').addEventListener('change', (e) => {
+          ui.dispatchDate = e.target.value;
+          renderActiveView();
+        });
+
+        document.getElementById('btn-dl-dispatch-pdf').addEventListener('click', () => downloadDispatchPdf(ui.dispatchDate));
+
+        document.getElementById('btn-dl-dispatch-json').addEventListener('click', () => {
+          const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+          if (!list.length) { showToast('No receipts for this date.', 'warning'); return; }
+          const payload = {
+            app: 'Luku Designs Dispatch',
+            version: 1,
+            date: ui.dispatchDate,
+            exportedAt: new Date().toISOString(),
+            receipts: list.map(({ imageData, rawOcr, ...rest }) => rest) // Tiny file size!
+          };
+          downloadJsonFile(payload, `LukuDesigns_Dispatch_${ui.dispatchDate}.json`);
+          showToast('Tiny .json sync file downloaded!', 'success');
+        });
+
+        document.getElementById('btn-share-dispatch').addEventListener('click', () => {
+          const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+          if (!list.length) { showToast('Nothing to share for this date.', 'warning'); return; }
+          const lines = [
+            `LUKU DESIGNS — DISPATCH REPORT (${formatDisplayDate(ui.dispatchDate)})`,
+            `Total Parcels: ${list.length}`,
+            '----------------------------',
+            ...list.map((r, i) => `${i + 1}. ${r.manualClient || r.clientName} | ${r.manualDest || r.destination} | ${r.sacco} | ${r.phone || 'No Phone'}${r.parcelNo ? ' | Ref: ' + r.parcelNo : ''}`)
+          ];
+          copyText(lines.join('\n'));
+        });
+
+        document.getElementById('btn-preview-dispatch-report').addEventListener('click', () => {
+          const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+          openModal(`
+            <div class="overflow-hidden">
+              <div class="grad-hero text-white p-5 flex items-center justify-between">
+                <div>
+                  <h3 class="text-lg font-extrabold tracking-tight">LUKU DESIGNS</h3>
+                  <p class="text-xs text-sky-200">Daily Dispatch Report • ${escapeHtml(formatDisplayDate(ui.dispatchDate))}</p>
+                </div>
+                <button type="button" id="rep-close" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <div class="p-5">
+                <div class="flex items-center justify-between text-xs text-slate-600 mb-3 bg-blue-50 px-3 py-2 rounded-lg font-semibold">
+                  <span>REF: LD-DSP-${ui.dispatchDate.replace(/-/g, '')}</span>
+                  <span>Total Parcels: ${list.length}</span>
+                </div>
+                <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
+                  <table class="!min-w-full text-xs">
+                    <thead class="bg-blue-700 text-white">
+                      <tr><th class="p-2">#</th><th class="p-2 text-left">Client</th><th class="p-2 text-left">Phone</th><th class="p-2 text-left">Sacco</th><th class="p-2 text-left">Parcel No.</th><th class="p-2 text-left">Dest</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      ${list.length === 0 ? `<tr><td colspan="6" class="p-4 text-center text-slate-400">No entries</td></tr>` :
+                        list.map((r, i) => `<tr><td class="p-2 text-center font-bold">${i + 1}</td><td class="p-2 font-semibold">${escapeHtml(r.manualClient || r.clientName)}</td><td class="p-2 font-mono">${escapeHtml(r.phone || '—')}</td><td class="p-2">${escapeHtml(r.sacco)}</td><td class="p-2 font-mono">${escapeHtml(r.parcelNo || '—')}</td><td class="p-2">${escapeHtml(r.manualDest || r.destination)}</td></tr>`).join('')}
+                    </tbody>
+                  </table>
+                </div>
+                <div class="flex justify-end gap-2 mt-4">
+                  <button type="button" id="rep-dl-pdf" class="px-4 py-2 rounded-xl grad-btn text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF</button>
+                  <button type="button" id="rep-dl-json" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="file-json" class="w-3.5 h-3.5"></i> Download .json</button>
+                </div>
+              </div>
+            </div>
+          `, 'max-w-2xl');
+          document.getElementById('rep-close').addEventListener('click', closeModal);
+          document.getElementById('rep-dl-pdf').addEventListener('click', () => downloadDispatchPdf(ui.dispatchDate));
+          document.getElementById('rep-dl-json').addEventListener('click', () => {
+            const payload = { app: 'Luku Designs Dispatch', version: 1, date: ui.dispatchDate, exportedAt: new Date().toISOString(), receipts: list.map(({ imageData, rawOcr, ...rest }) => rest) };
+            downloadJsonFile(payload, `LukuDesigns_Dispatch_${ui.dispatchDate}.json`);
+          });
+        });
+
+        container.querySelectorAll('[data-edit-dr]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const r = state.dispatchReceipts.find(x => x.id === btn.dataset.editDr);
+            if (!r) return;
+            ui.dispatchDraft = {
+              imageData: r.imageData || '',
+              sacco: r.sacco || '',
+              phone: r.phone || '',
+              parcelNo: r.parcelNo || '',
+              ocrClient: r.clientName || '',
+              ocrDest: r.destination || '',
+              manualClient: r.manualClient || r.clientName || '',
+              manualDest: r.manualDest || r.destination || '',
+              date: r.date,
+              rawOcr: r.rawOcr || '',
+              scanning: false,
+              scanProgress: 0,
+              scanStatus: '',
+              editingId: r.id
+            };
+            renderActiveView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        });
+
+        container.querySelectorAll('[data-del-dr]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.dispatchReceipts = state.dispatchReceipts.filter(x => x.id !== btn.dataset.delDr);
+            saveState();
+            showToast('Receipt removed.', 'info');
+            renderActiveView();
+          });
+        });
+      }
+
+      function syncDispatchDraftInputs() {
+        const g = (id) => document.getElementById(id);
+        if (!g('d-sacco')) return;
+        ui.dispatchDraft.sacco = g('d-sacco').value;
+        ui.dispatchDraft.phone = g('d-phone').value;
+        ui.dispatchDraft.ocrClient = g('d-ocr-client').value;
+        ui.dispatchDraft.ocrDest = g('d-ocr-dest').value;
+        ui.dispatchDraft.manualClient = g('d-manual-client').value;
+        ui.dispatchDraft.manualDest = g('d-manual-dest').value;
+        ui.dispatchDraft.parcelNo = g('d-parcel-no').value;
+        ui.dispatchDraft.date = g('d-date').value;
+      }
+
+      function resetDispatchDraft() {
+        ui.dispatchDraft = {
+          imageData: '', sacco: '', phone: '', parcelNo: '',
+          ocrClient: '', ocrDest: '', manualClient: '', manualDest: '',
+          date: ui.dispatchDate || TODAY, rawOcr: '',
+          scanning: false, scanProgress: 0, scanStatus: '', editingId: null
+        };
+      }
+
+      // ================================================================
+      // PORTAL 2: EXECUTIVE DIRECTOR (OWNER)
+      // ================================================================
+      function getActiveOwnerList() {
+        let list = state.ownerLists.find(l => l.id === ui.ownerListId);
+        if (!list && state.ownerLists.length > 0) {
+          list = state.ownerLists[state.ownerLists.length - 1];
+          ui.ownerListId = list.id;
+        }
+        return list || null;
+      }
+
+      function createNewOwnerListModal() {
+        // Gather failed / carry-over items from the latest existing list
+        const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
+        const latest = sorted[0];
+        const failedCarry = latest ? latest.items.filter(i => i.status === 'failed') : [];
+
+        openModal(`
+          <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-lg text-slate-900">Create New Delivery List</h3>
+                <p class="text-xs text-slate-500">Undelivered clients automatically appear at the top as Priority #1, #2...</p>
+              </div>
+              <button type="button" id="nl-close" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="new-owner-list-form" class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Delivery Date</label>
+                <input type="date" id="nl-date" value="${TODAY}" class="input-clean" required />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">List Title</label>
+                <input type="text" id="nl-title" value="Delivery Requests — ${formatDisplayDate(TODAY)}" class="input-clean" required />
+              </div>
+              <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <div class="font-bold flex items-center gap-1.5 mb-1">
+                  <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+                  ${failedCarry.length} Priority Carry-Over Parcel(s) Found
+                </div>
+                ${failedCarry.length
+                  ? `<ul class="list-disc pl-4 space-y-0.5">${failedCarry.map(f => `<li><b>${escapeHtml(f.clientName)}</b> (${escapeHtml(f.destination)}) — ${escapeHtml(f.failReason || 'Failed last batch')}</li>`).join('')}</ul>`
+                  : `<p class="text-amber-800">No failed parcels pending carry-over from the previous list.</p>`
+                }
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl grad-btn-owner text-white font-semibold text-sm">Create Delivery List</button>
+            </form>
+          </div>
+        `);
+        document.getElementById('nl-close').addEventListener('click', closeModal);
+        document.getElementById('new-owner-list-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const date = document.getElementById('nl-date').value;
+          const title = document.getElementById('nl-title').value.trim();
+          const carryItems = failedCarry.map(f => ({
+            id: uid('oi'),
+            clientName: f.clientName,
+            phone: f.phone || '',
+            destination: f.destination,
+            pieces: f.pieces || '',
+            priority: f.priority === 'normal' ? 'high' : f.priority,
+            status: 'pending',
+            sacco: '',
+            parcelNo: '',
+            failReason: f.failReason ? `Carried over: ${f.failReason}` : 'Carried over from previous list',
+            carriedOver: true
+          }));
+          const newList = { id: uid('ol'), date, title, items: carryItems, reconciledWith: null };
+          state.ownerLists.push(newList);
+          ui.ownerListId = newList.id;
+          ui.ownerTab = 'list';
+          saveState();
+          closeModal();
+          showToast(carryItems.length ? `New list created with ${carryItems.length} priority carry-over(s)!` : 'New delivery list created!', 'success');
+          renderActiveView();
+        });
+      }
+
+      function reconcileWithReceipts(listObj, receipts, sourceName) {
+        const matchedReceiptIds = new Set();
+        let matchedCount = 0;
+        let failedCount = 0;
+
+        listObj.items.forEach((item) => {
+          const iName = norm(item.clientName);
+          const iPhone = norm(item.phone);
+          const match = receipts.find((r) => {
+            if (matchedReceiptIds.has(r.id)) return false;
+            const rName = norm(r.manualClient || r.clientName);
+            const rPhone = norm(r.phone);
+            const nameMatch = iName && rName && (rName.includes(iName) || iName.includes(rName));
+            const phoneMatch = iPhone && rPhone && iPhone.slice(-3) === rPhone.slice(-3) && iPhone.slice(0, 4) === rPhone.slice(0, 4);
+            return nameMatch || phoneMatch;
+          });
+          if (match) {
+            matchedReceiptIds.add(match.id);
+            item.status = 'dispatched';
+            item.sacco = match.sacco || '';
+            item.parcelNo = match.parcelNo || '';
+            item.failReason = '';
+            matchedCount++;
+          } else {
+            item.status = 'failed';
+            if (item.priority === 'normal') item.priority = 'high';
+            failedCount++;
+          }
+        });
+
+        ui.ownerReconcileExtras = receipts.filter(r => !matchedReceiptIds.has(r.id));
+        listObj.reconciledWith = sourceName;
+        saveState();
+        showToast(`Reconciled: ${matchedCount} sent, ${failedCount} missed!`, failedCount > 0 ? 'warning' : 'success');
+        renderActiveView();
+      }
+
+      function renderOwner(container) {
+        const listObj = getActiveOwnerList();
+        const items = listObj ? listObj.items : [];
+        const sentCount = items.filter(i => i.status === 'dispatched').length;
+        const failedCount = items.filter(i => i.status === 'failed').length;
+        const carryCount = items.filter(i => i.carriedOver).length;
+
+        container.innerHTML = `
+          <div class="space-y-5">
+            <!-- Executive Director Banner Strip -->
+            <div class="rounded-2xl grad-owner text-white p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-wider text-sky-200 mb-1.5">
+                  <i data-lucide="crown" class="w-3 h-3"></i> Executive Director Console
+                </div>
+                <h2 class="text-xl font-extrabold tracking-tight">${listObj ? escapeHtml(listObj.title) : 'Delivery Management'}</h2>
+                <p class="text-xs text-blue-100 mt-0.5">${listObj ? formatDisplayDate(listObj.date) : 'Create a new delivery list to begin'}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="btn-owner-new-list" class="px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-blue-50 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
+                  <i data-lucide="plus" class="w-4 h-4"></i> New Delivery List
+                </button>
+                ${listObj ? `
+                  <button type="button" id="btn-owner-dl-pdf" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="file-down" class="w-4 h-4"></i> Combined Filing PDF
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- KPIs -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-slate-200">
+                <p class="text-[11px] font-semibold uppercase text-slate-500">Expected Parcels</p>
+                <p class="text-2xl font-extrabold text-slate-900 mt-0.5">${items.length}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-emerald-100">
+                <p class="text-[11px] font-semibold uppercase text-emerald-700">Dispatched</p>
+                <p class="text-2xl font-extrabold text-emerald-600 mt-0.5">${sentCount}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-rose-100">
+                <p class="text-[11px] font-semibold uppercase text-rose-700">Not Dispatched</p>
+                <p class="text-2xl font-extrabold text-rose-600 mt-0.5">${failedCount}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-amber-100">
+                <p class="text-[11px] font-semibold uppercase text-amber-700">Priority Carry-Overs</p>
+                <p class="text-2xl font-extrabold text-amber-600 mt-0.5">${carryCount}</p>
+              </div>
+            </div>
+
+            <!-- Sub-Tabs -->
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              <button type="button" data-otab="list" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'list' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+                Delivery List & Add Clients
+              </button>
+              <button type="button" data-otab="reconcile" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'reconcile' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+                Reconcile with Dispatch
+              </button>
+              <button type="button" data-otab="history" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'history' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+                Previous Lists (${state.ownerLists.length})
+              </button>
+            </div>
+
+            <!-- Tab Content -->
+            ${ui.ownerTab === 'list' ? renderOwnerListTab(listObj) : ''}
+            ${ui.ownerTab === 'reconcile' ? renderOwnerReconcileTab(listObj) : ''}
+            ${ui.ownerTab === 'history' ? renderOwnerHistoryTab() : ''}
+          </div>
+        `;
+
+        document.getElementById('btn-owner-new-list').addEventListener('click', createNewOwnerListModal);
+        const pdfBtn = document.getElementById('btn-owner-dl-pdf');
+        if (pdfBtn) pdfBtn.addEventListener('click', () => downloadOwnerCombinedPdf(listObj));
+
+        container.querySelectorAll('[data-otab]').forEach(btn => {
+          btn.addEventListener('click', () => { ui.ownerTab = btn.dataset.otab; renderActiveView(); });
+        });
+
+        // Wire tab-specific listeners
+        if (ui.ownerTab === 'list' && listObj) {
+          document.getElementById('owner-add-item-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const clientName = document.getElementById('o-client').value.trim();
+            const destination = document.getElementById('o-dest').value.trim();
+            const pieces = document.getElementById('o-pieces').value;
+            const priority = document.getElementById('o-priority').value;
+            const phone = document.getElementById('o-phone').value.trim();
+            if (!clientName || !destination) return;
+            listObj.items.push({
+              id: uid('oi'),
+              clientName, phone, destination,
+              pieces: pieces ? Number(pieces) : '',
+              priority, status: 'pending', sacco: '', parcelNo: '', failReason: ''
+            });
+            saveState();
+            showToast(`${clientName} added to delivery list!`, 'success');
+            renderActiveView();
+          });
+
+          container.querySelectorAll('[data-del-oi]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              listObj.items = listObj.items.filter(x => x.id !== btn.dataset.delOi);
+              saveState();
+              renderActiveView();
+            });
+          });
+
+          container.querySelectorAll('[data-prio-oi]').forEach(sel => {
+            sel.addEventListener('change', () => {
+              const item = listObj.items.find(x => x.id === sel.dataset.prioOi);
+              if (item) { item.priority = sel.value; saveState(); renderActiveView(); }
+            });
+          });
+
+          container.querySelectorAll('[data-reason-oi]').forEach(inp => {
+            inp.addEventListener('change', () => {
+              const item = listObj.items.find(x => x.id === inp.dataset.reasonOi);
+              if (item) { item.failReason = inp.value.trim(); saveState(); }
+            });
+          });
+        }
+
+        if (ui.ownerTab === 'reconcile' && listObj) {
+          document.getElementById('btn-upload-dispatch-json').addEventListener('click', () => {
+            document.getElementById('hidden-json-upload').click();
+          });
+          document.getElementById('btn-sync-same-device').addEventListener('click', () => {
+            const recs = state.dispatchReceipts.filter(r => r.date === listObj.date);
+            if (!recs.length) {
+              showToast(`No dispatch receipts found for ${listObj.date}.`, 'warning');
+              return;
+            }
+            reconcileWithReceipts(listObj, recs, `Same-Device Dispatch Log (${listObj.date})`);
+          });
+          container.querySelectorAll('[data-quick-reason]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const item = listObj.items.find(x => x.id === btn.dataset.itemId);
+              if (item) { item.failReason = btn.dataset.quickReason; saveState(); renderActiveView(); }
+            });
+          });
+          container.querySelectorAll('[data-rec-reason]').forEach(inp => {
+            inp.addEventListener('change', () => {
+              const item = listObj.items.find(x => x.id === inp.dataset.recReason);
+              if (item) { item.failReason = inp.value.trim(); saveState(); }
+            });
+          });
+          container.querySelectorAll('[data-rec-prio]').forEach(sel => {
+            sel.addEventListener('change', () => {
+              const item = listObj.items.find(x => x.id === sel.dataset.recPrio);
+              if (item) { item.priority = sel.value; saveState(); }
+            });
+          });
+          container.querySelectorAll('[data-mark-sent]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const item = listObj.items.find(x => x.id === btn.dataset.markSent);
+              if (item) { item.status = 'dispatched'; item.failReason = ''; saveState(); renderActiveView(); }
+            });
+          });
+          container.querySelectorAll('[data-mark-fail]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const item = listObj.items.find(x => x.id === btn.dataset.markFail);
+              if (item) { item.status = 'failed'; item.priority = 'urgent'; saveState(); renderActiveView(); }
+            });
+          });
+        }
+
+        if (ui.ownerTab === 'history') {
+          container.querySelectorAll('[data-open-ol]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              ui.ownerListId = btn.dataset.openOl;
+              ui.ownerTab = 'list';
+              renderActiveView();
+            });
+          });
+        }
+      }
+
+      function renderOwnerListTab(listObj) {
+        if (!listObj) return `<div class="bg-white rounded-2xl p-8 text-center text-slate-500 shadow-card">No delivery list yet. Click "New Delivery List" above.</div>`;
+        return `
+          <div class="space-y-4">
+            <!-- Add Client Form -->
+            <form id="owner-add-item-form" class="bg-white rounded-2xl p-5 shadow-card border border-slate-200">
+              <h3 class="text-sm font-bold text-slate-900 mb-3">Add Client to "${escapeHtml(listObj.title)}"</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <input type="text" id="o-client" class="input-clean" placeholder="Client Name *" required />
+                <input type="text" id="o-dest" list="town-suggestions-owner" class="input-clean" placeholder="Destination *" required />
+                <input type="text" id="o-phone" class="input-clean" placeholder="Phone (optional)" />
+                <input type="number" id="o-pieces" min="1" class="input-clean" placeholder="Pieces (optional)" />
+                <select id="o-priority" class="input-clean">
+                  <option value="normal">Priority: Normal</option>
+                  <option value="high">Priority: High</option>
+                  <option value="urgent">Priority: Urgent</option>
+                </select>
+              </div>
+              <datalist id="town-suggestions-owner">
+                ${KNOWN_TOWNS.map(t => `<option value="${escapeHtml(t)}"></option>`).join('')}
+              </datalist>
+              <div class="mt-3 flex justify-end">
+                <button type="submit" class="px-5 py-2 rounded-xl grad-btn-owner text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Parcel Request
+                </button>
+              </div>
+            </form>
+
+            <!-- Delivery Requests Table -->
+            <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                      <th class="py-3 px-3 text-center w-10">#</th>
+                      <th class="py-3 px-3 text-left">Client Name</th>
+                      <th class="py-3 px-3 text-left">Destination</th>
+                      <th class="py-3 px-3 text-center">Pieces</th>
+                      <th class="py-3 px-3 text-left">Priority</th>
+                      <th class="py-3 px-3 text-left">Status</th>
+                      <th class="py-3 px-3 text-left">Notes / Fail Reason</th>
+                      <th class="py-3 px-3 text-center w-12">Del</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-sm">
+                    ${listObj.items.length === 0
+                      ? `<tr><td colspan="8" class="py-8 text-center text-slate-400">No clients added yet.</td></tr>`
+                      : listObj.items.map((item, i) => `
+                        <tr class="${item.carriedOver ? 'bg-amber-50/40' : ''} hover:bg-blue-50/40 transition">
+                          <td class="py-3 px-3 text-center font-bold ${item.carriedOver ? 'text-amber-700' : 'text-slate-700'}">${i + 1}</td>
+                          <td class="py-3 px-3">
+                            <div class="font-semibold text-slate-900">${escapeHtml(item.clientName)}</div>
+                            ${item.phone ? `<div class="text-[11px] font-mono text-slate-500">${escapeHtml(item.phone)}</div>` : ''}
+                            ${item.carriedOver ? `<span class="inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Carry-Over Priority</span>` : ''}
+                          </td>
+                          <td class="py-3 px-3 text-slate-700">${escapeHtml(item.destination)}</td>
+                          <td class="py-3 px-3 text-center font-semibold text-slate-800">${item.pieces || '—'}</td>
+                          <td class="py-3 px-3">
+                            <select data-prio-oi="${item.id}" class="text-xs font-bold px-2 py-1 rounded-lg border border-transparent cursor-pointer badge-priority-${item.priority}">
+                              <option value="urgent" ${item.priority === 'urgent' ? 'selected' : ''}>Urgent</option>
+                              <option value="high" ${item.priority === 'high' ? 'selected' : ''}>High</option>
+                              <option value="normal" ${item.priority === 'normal' ? 'selected' : ''}>Normal</option>
+                            </select>
+                          </td>
+                          <td class="py-3 px-3">
+                            ${item.status === 'dispatched'
+                              ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">Sent</span>`
+                              : item.status === 'failed'
+                              ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">Missed</span>`
+                              : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">Pending</span>`}
+                          </td>
+                          <td class="py-3 px-3">
+                            <input type="text" data-reason-oi="${item.id}" value="${escapeHtml(item.failReason || (item.status === 'dispatched' ? `${item.sacco} ${item.parcelNo}`.trim() : ''))}" class="input-clean !py-1 !px-2 text-xs" placeholder="Reason / note..." />
+                          </td>
+                          <td class="py-3 px-3 text-center">
+                            <button type="button" data-del-oi="${item.id}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                          </td>
+                        </tr>
+                      `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderOwnerReconcileTab(listObj) {
+        if (!listObj) return '';
+        const failed = listObj.items.filter(i => i.status === 'failed');
+        const sent = listObj.items.filter(i => i.status === 'dispatched');
+        return `
+          <div class="space-y-4">
+            <div class="bg-white rounded-2xl p-5 shadow-card border border-blue-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h3 class="font-bold text-slate-900">Upload Dispatch File to Detect Missed Deliveries</h3>
+                <p class="text-xs text-slate-600 mt-0.5">Upload the tiny <b>.json</b> file sent by Dispatch (100% exact matching) or pull straight from Dispatch logs saved on this phone.</p>
+                ${listObj.reconciledWith ? `<p class="text-xs font-semibold text-blue-700 mt-1.5">Last matched against: ${escapeHtml(listObj.reconciledWith)}</p>` : ''}
+              </div>
+              <div class="flex flex-wrap gap-2 shrink-0">
+                <button type="button" id="btn-upload-dispatch-json" class="px-4 py-2.5 rounded-xl grad-btn-owner text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="upload" class="w-4 h-4"></i> Upload Dispatch .json
+                </button>
+                <button type="button" id="btn-sync-same-device" class="px-4 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="refresh-cw" class="w-4 h-4"></i> Match This Phone's Dispatch
+                </button>
+              </div>
+            </div>
+
+            <!-- Missed / Action Needed -->
+            <div class="bg-white rounded-2xl shadow-card border border-rose-200 overflow-hidden">
+              <div class="px-5 py-3 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
+                <h4 class="text-sm font-bold text-rose-800 flex items-center gap-1.5"><i data-lucide="alert-circle" class="w-4 h-4"></i> Undelivered / Missed Parcels (${failed.length})</h4>
+                <span class="text-[11px] font-semibold text-rose-600">Automatically prioritized on next list</span>
+              </div>
+              <div class="p-4 space-y-3">
+                ${failed.length === 0
+                  ? `<p class="text-xs text-slate-500 text-center py-4">No missed deliveries flagged yet. Click "Match This Phone's Dispatch" or upload a Dispatch .json file.</p>`
+                  : failed.map(item => `
+                    <div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50/30 space-y-2">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span class="font-bold text-slate-900 text-sm">${escapeHtml(item.clientName)}</span>
+                          <span class="text-xs text-slate-500 ml-2">${escapeHtml(item.destination)}${item.pieces ? ` • ${item.pieces} pcs` : ''}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <select data-rec-prio="${item.id}" class="text-xs font-bold px-2 py-1 rounded-lg badge-priority-${item.priority}">
+                            <option value="urgent" ${item.priority === 'urgent' ? 'selected' : ''}>Urgent Carry-Over</option>
+                            <option value="high" ${item.priority === 'high' ? 'selected' : ''}>High</option>
+                            <option value="normal" ${item.priority === 'normal' ? 'selected' : ''}>Normal</option>
+                          </select>
+                          <button type="button" data-mark-sent="${item.id}" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold hover:bg-emerald-200">Mark Sent</button>
+                        </div>
+                      </div>
+                      <input type="text" data-rec-reason="${item.id}" value="${escapeHtml(item.failReason || '')}" class="input-clean !py-1.5 text-xs" placeholder="Write why the parcel didn't go through..." />
+                      <div class="flex flex-wrap gap-1.5">
+                        ${FAIL_REASONS.map(r => `<button type="button" data-quick-reason="${escapeHtml(r)}" data-item-id="${item.id}" class="px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-blue-400 text-[10px] font-semibold text-slate-600 transition">${escapeHtml(r)}</button>`).join('')}
+                      </div>
+                    </div>
+                  `).join('')}
+              </div>
+            </div>
+
+            <!-- Successfully Dispatched -->
+            <div class="bg-white rounded-2xl shadow-card border border-emerald-200 overflow-hidden">
+              <div class="px-5 py-3 bg-emerald-50 border-b border-emerald-100">
+                <h4 class="text-sm font-bold text-emerald-800 flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Successfully Dispatched (${sent.length})</h4>
+              </div>
+              <div class="divide-y divide-slate-100">
+                ${sent.length === 0
+                  ? `<p class="text-xs text-slate-500 text-center py-5">Run reconciliation above to view matched parcels.</p>`
+                  : sent.map(item => `
+                    <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div>
+                        <span class="font-semibold text-slate-900">${escapeHtml(item.clientName)}</span>
+                        <span class="text-xs text-slate-500 ml-2">${escapeHtml(item.destination)}</span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700">${escapeHtml(item.sacco || 'Sent')} ${escapeHtml(item.parcelNo || '')}</span>
+                        <button type="button" data-mark-fail="${item.id}" class="text-[11px] font-semibold text-rose-600 hover:underline">Flag Missed</button>
+                      </div>
+                    </div>
+                  `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderOwnerHistoryTab() {
+        const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
+        return `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${sorted.map(l => {
+              const sent = l.items.filter(i => i.status === 'dispatched').length;
+              const fail = l.items.filter(i => i.status === 'failed').length;
+              const active = l.id === ui.ownerListId;
+              return `
+                <div class="hover-lift bg-white rounded-2xl p-5 shadow-card border ${active ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200'} flex flex-col gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-bold text-blue-700">${escapeHtml(formatDisplayDate(l.date))}</p>
+                      <h4 class="font-bold text-slate-900 mt-0.5">${escapeHtml(l.title)}</h4>
+                    </div>
+                    ${active ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">Active</span>` : ''}
+                  </div>
+                  <div class="flex items-center gap-3 text-xs font-semibold">
+                    <span class="text-slate-700">${l.items.length} total</span>
+                    <span class="text-emerald-600">${sent} sent</span>
+                    <span class="text-rose-600">${fail} missed</span>
+                  </div>
+                  <button type="button" data-open-ol="${l.id}" class="mt-auto w-full py-2 rounded-xl bg-slate-900 hover:bg-blue-900 text-white text-xs font-bold transition">Open List</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      // Wire hidden JSON upload for Owner
+      document.getElementById('hidden-json-upload').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            const receipts = Array.isArray(parsed) ? parsed : (parsed.receipts || parsed.dispatchReceipts || []);
+            const listObj = getActiveOwnerList();
+            if (!listObj) return;
+            reconcileWithReceipts(listObj, receipts, file.name);
+          } catch {
+            showToast('Invalid .json file. Please upload a Luku Designs Dispatch file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // ================================================================
+      // PORTAL 3: SHOP MANAGER
+      // ================================================================
+      function getOrCreateShopLog(dateStr) {
+        let log = state.shopLogs.find(l => l.date === dateStr);
+        if (!log) {
+          log = { date: dateStr, items: {}, updatedAt: new Date().toISOString() };
+          state.categories.forEach(c => {
+            log.items[c.id] = { sold: 0, restocked: 0, remaining: 0 };
+          });
+          state.shopLogs.push(log);
+        } else {
+          state.categories.forEach(c => {
+            if (!log.items[c.id]) log.items[c.id] = { sold: 0, restocked: 0, remaining: 0 };
+          });
+        }
+        return log;
+      }
+
+      function renderManager(container) {
+        const log = getOrCreateShopLog(ui.managerDate);
+        const dayPacked = state.packedParcels.filter(p => p.date === ui.managerDate);
+        const totalSold = state.categories.reduce((s, c) => s + Number(log.items[c.id]?.sold || 0), 0);
+        const totalRem = state.categories.reduce((s, c) => s + Number(log.items[c.id]?.remaining || 0), 0);
+        const totalPackedPcs = dayPacked.reduce((s, p) => s + Number(p.pieces || 0), 0);
+
+        const q = ui.tiktokSearch.trim().toLowerCase();
+        const searchMatches = q
+          ? state.packedParcels.filter(p => p.tiktokName.toLowerCase().includes(q) || (p.clientName || '').toLowerCase().includes(q))
+          : [];
+        const searchTotalPcs = searchMatches.reduce((s, p) => s + Number(p.pieces || 0), 0);
+
+        container.innerHTML = `
+          <div class="space-y-5">
+            <!-- Shop Manager Banner -->
+            <div class="rounded-2xl grad-manager text-white p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-wider text-cyan-100 mb-1.5">
+                  <i data-lucide="store" class="w-3 h-3"></i> Shop Manager Closing Console
+                </div>
+                <h2 class="text-xl font-extrabold tracking-tight">Stock & Packed Parcels</h2>
+                <p class="text-xs text-cyan-100 mt-0.5">${escapeHtml(formatDisplayDate(ui.managerDate))}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="date" id="mgr-date-picker" value="${ui.managerDate}" class="rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white border-0" />
+                <button type="button" id="btn-mgr-pdf" class="px-3.5 py-2 rounded-xl bg-white text-cyan-900 hover:bg-cyan-50 text-xs font-bold flex items-center gap-1.5 transition">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i> Closing PDF
+                </button>
+                <button type="button" id="btn-mgr-share" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share
+                </button>
+              </div>
+            </div>
+
+            <!-- KPIs -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
+                <p class="text-[11px] font-semibold uppercase text-slate-500">Sold Today</p>
+                <p class="text-2xl font-extrabold text-cyan-700 mt-0.5">${totalSold} pcs</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
+                <p class="text-[11px] font-semibold uppercase text-slate-500">Stock Remaining</p>
+                <p class="text-2xl font-extrabold text-slate-900 mt-0.5">${totalRem} pcs</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                <p class="text-[11px] font-semibold uppercase text-slate-500">Parcels Packed</p>
+                <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${dayPacked.length}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                <p class="text-[11px] font-semibold uppercase text-slate-500">Packed Pieces</p>
+                <p class="text-2xl font-extrabold text-sky-600 mt-0.5">${totalPackedPcs} pcs</p>
+              </div>
+            </div>
+
+            <!-- Sub-Tabs -->
+            <div class="flex gap-2">
+              <button type="button" data-mtab="stock" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold ${ui.managerTab === 'stock' ? 'active-manager' : 'bg-white text-slate-700 border border-slate-200'}">Daily Sales & Stock</button>
+              <button type="button" data-mtab="packed" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold ${ui.managerTab === 'packed' ? 'active-manager' : 'bg-white text-slate-700 border border-slate-200'}">Packed Parcels & TikTok Search</button>
+            </div>
+
+            ${ui.managerTab === 'stock' ? `
+              <div class="bg-white rounded-2xl shadow-card border border-cyan-100 overflow-hidden">
+                <div class="px-5 py-3.5 bg-cyan-50/60 border-b border-cyan-100 flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="text-sm font-bold text-slate-900">Item Stock Sheet (${state.categories.length} Categories)</h3>
+                  <button type="button" id="btn-add-category" class="px-3 py-1.5 rounded-lg grad-btn-manager text-white text-xs font-bold flex items-center gap-1">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add New Item
+                  </button>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr class="bg-gradient-to-r from-cyan-800 to-sky-600 text-white text-xs uppercase tracking-wider">
+                        <th class="py-3 px-3 text-center w-10">#</th>
+                        <th class="py-3 px-3 text-left">Item Category</th>
+                        <th class="py-3 px-3 text-center">Sold Today</th>
+                        <th class="py-3 px-3 text-center">Restocked</th>
+                        <th class="py-3 px-3 text-center">Stock Left</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                      ${state.categories.map((cat, idx) => {
+                        const row = log.items[cat.id] || { sold: 0, restocked: 0, remaining: 0 };
+                        return `
+                          <tr class="hover:bg-cyan-50/40 transition">
+                            <td class="py-3 px-3 text-center font-bold text-cyan-800">${idx + 1}</td>
+                            <td class="py-3 px-3 font-semibold text-slate-900">${escapeHtml(cat.name)}</td>
+                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="sold" data-cat-id="${cat.id}" value="${row.sold}" class="input-clean !w-24 text-center font-bold mx-auto" /></td>
+                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="restocked" data-cat-id="${cat.id}" value="${row.restocked}" class="input-clean !w-24 text-center mx-auto" /></td>
+                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="remaining" data-cat-id="${cat.id}" value="${row.remaining}" class="input-clean !w-24 text-center font-bold text-blue-700 mx-auto" /></td>
+                          </tr>
+                        `;
+                      }).join('')}
+                      <tr class="bg-slate-50 font-extrabold text-slate-900">
+                        <td class="py-3 px-3"></td>
+                        <td class="py-3 px-3">TOTALS</td>
+                        <td class="py-3 px-3 text-center text-cyan-800">${totalSold}</td>
+                        <td class="py-3 px-3 text-center">—</td>
+                        <td class="py-3 px-3 text-center text-blue-800">${totalRem}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ` : `
+              <div class="space-y-4">
+                <!-- TikTok Parcel Search -->
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                  <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div class="relative flex-1">
+                      <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                      <input type="text" id="tiktok-search-input" value="${escapeHtml(ui.tiktokSearch)}" class="input-clean !pl-9" placeholder="Search packed parcels by client TikTok name (e.g. @grace.styles)..." />
+                    </div>
+                    ${q ? `<span class="text-xs font-bold px-3 py-2 rounded-xl bg-blue-50 text-blue-800 shrink-0">${searchMatches.length} parcel(s) • ${searchTotalPcs} pieces total</span>` : ''}
+                  </div>
+                  ${q ? `
+                    <div class="mt-3 divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-xs">
+                      ${searchMatches.length === 0
+                        ? `<p class="p-3 text-center text-slate-400">No packed parcels match "${escapeHtml(ui.tiktokSearch)}"</p>`
+                        : searchMatches.map(m => `
+                          <div class="p-2.5 flex items-center justify-between gap-2 bg-slate-50/50">
+                            <div>
+                              <span class="font-bold text-slate-900">${escapeHtml(m.tiktokName)}</span>
+                              <span class="text-slate-500 ml-1">${escapeHtml(m.clientName || '')}</span>
+                              <span class="text-slate-400 ml-2">${escapeHtml(m.date)}</span>
+                            </div>
+                            <span class="font-bold text-blue-700">${m.pieces} pcs</span>
+                          </div>
+                        `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- Add Packed Parcel Form -->
+                <form id="mgr-packed-form" class="bg-white rounded-2xl p-5 shadow-card border border-cyan-100">
+                  <h3 class="text-sm font-bold text-slate-900 mb-3">Log Packed Parcel (${escapeHtml(formatDisplayDate(ui.managerDate))})</h3>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <input type="text" id="mp-tiktok" class="input-clean" placeholder="TikTok Name * (e.g. @grace.styles)" required />
+                    <input type="text" id="mp-client" class="input-clean" placeholder="Real Name (optional)" />
+                    <input type="number" id="mp-pieces" min="1" class="input-clean" placeholder="Pieces Packed *" required />
+                    <input type="text" id="mp-notes" class="input-clean" placeholder="Items / Notes (optional)" />
+                  </div>
+                  <div class="mt-3 flex justify-end">
+                    <button type="submit" class="px-5 py-2 rounded-xl grad-btn-manager text-white text-xs font-bold flex items-center gap-1.5">
+                      <i data-lucide="package-plus" class="w-4 h-4"></i> Add Packed Parcel
+                    </button>
+                  </div>
+                </form>
+
+                <!-- Daily Packed Parcels List -->
+                <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
+                  <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-bold text-slate-700">
+                    <span>Packed Parcels for ${escapeHtml(formatDisplayDate(ui.managerDate))}</span>
+                    <span class="text-blue-700">${dayPacked.length} Parcels • ${totalPackedPcs} Pieces Total</span>
+                  </div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                          <th class="py-3 px-3 text-center w-10">#</th>
+                          <th class="py-3 px-3 text-left">TikTok Name</th>
+                          <th class="py-3 px-3 text-left">Client Name</th>
+                          <th class="py-3 px-3 text-center">Pieces</th>
+                          <th class="py-3 px-3 text-left">Notes</th>
+                          <th class="py-3 px-3 text-center w-12">Del</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 text-sm">
+                        ${dayPacked.length === 0
+                          ? `<tr><td colspan="6" class="py-8 text-center text-slate-400">No parcels packed yet on this date.</td></tr>`
+                          : dayPacked.map((p, i) => `
+                            <tr class="hover:bg-cyan-50/40 transition">
+                              <td class="py-3 px-3 text-center font-bold text-cyan-800">${i + 1}</td>
+                              <td class="py-3 px-3 font-bold text-blue-700">${escapeHtml(p.tiktokName)}</td>
+                              <td class="py-3 px-3 text-slate-800">${escapeHtml(p.clientName || '—')}</td>
+                              <td class="py-3 px-3 text-center font-extrabold text-slate-900">${p.pieces}</td>
+                              <td class="py-3 px-3 text-xs text-slate-600">${escapeHtml(p.notes || '—')}</td>
+                              <td class="py-3 px-3 text-center">
+                                <button type="button" data-del-pp="${p.id}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                              </td>
+                            </tr>
+                          `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            `}
+          </div>
+        `;
+
+        document.getElementById('mgr-date-picker').addEventListener('change', (e) => {
+          ui.managerDate = e.target.value;
+          renderActiveView();
+        });
+        document.getElementById('btn-mgr-pdf').addEventListener('click', () => downloadManagerPdf(ui.managerDate));
+        document.getElementById('btn-mgr-share').addEventListener('click', () => {
+          const lines = [
+            `LUKU DESIGNS — SHOP CLOSING (${formatDisplayDate(ui.managerDate)})`,
+            `Sold Today: ${totalSold} pcs | Stock Left: ${totalRem} pcs`,
+            `Packed Parcels: ${dayPacked.length} (${totalPackedPcs} pcs)`,
+            '----------------------------',
+            ...state.categories.map(c => `${c.name}: Sold ${log.items[c.id]?.sold || 0} | Left ${log.items[c.id]?.remaining || 0}`)
+          ];
+          copyText(lines.join('\n'));
+        });
+
+        container.querySelectorAll('[data-mtab]').forEach(btn => {
+          btn.addEventListener('click', () => { ui.managerTab = btn.dataset.mtab; renderActiveView(); });
+        });
+
+        if (ui.managerTab === 'stock') {
+          container.querySelectorAll('[data-stock-field]').forEach(inp => {
+            inp.addEventListener('change', () => {
+              const catId = inp.dataset.catId;
+              const field = inp.dataset.stockField;
+              log.items[catId][field] = Math.max(0, Number(inp.value || 0));
+              log.updatedAt = new Date().toISOString();
+              saveState();
+              renderActiveView();
+            });
+          });
+          document.getElementById('btn-add-category').addEventListener('click', () => {
+            openModal(`
+              <div class="p-6">
+                <div class="flex items-center justify-between mb-4">
+                  <h3 class="font-bold text-slate-900">Add New Stock Category</h3>
+                  <button type="button" id="cat-close" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <form id="new-cat-form" class="space-y-3">
+                  <input type="text" id="new-cat-name" class="input-clean" placeholder="e.g. Trench Coats, Maxi Dresses" required autofocus />
+                  <button type="submit" class="w-full py-2.5 rounded-xl grad-btn-manager text-white font-semibold text-sm">Add Category</button>
+                </form>
+              </div>
+            `, 'max-w-sm');
+            document.getElementById('cat-close').addEventListener('click', closeModal);
+            document.getElementById('new-cat-form').addEventListener('submit', (e) => {
+              e.preventDefault();
+              const name = document.getElementById('new-cat-name').value.trim();
+              if (!name) return;
+              state.categories.push({ id: uid('cat'), name });
+              saveState();
+              closeModal();
+              showToast(`${name} added!`, 'success');
+              renderActiveView();
+            });
+          });
+        } else {
+          const sInp = document.getElementById('tiktok-search-input');
+          sInp.addEventListener('input', (e) => {
+            ui.tiktokSearch = e.target.value;
+            renderActiveView();
+            const again = document.getElementById('tiktok-search-input');
+            if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+          });
+          document.getElementById('mgr-packed-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            let tt = document.getElementById('mp-tiktok').value.trim();
+            if (tt && !tt.startsWith('@')) tt = '@' + tt;
+            const clientName = document.getElementById('mp-client').value.trim();
+            const pieces = Math.max(1, Number(document.getElementById('mp-pieces').value || 1));
+            const notes = document.getElementById('mp-notes').value.trim();
+            state.packedParcels.push({ id: uid('pp'), date: ui.managerDate, tiktokName: tt, clientName, pieces, notes });
+            saveState();
+            showToast(`Packed parcel for ${tt} logged!`, 'success');
+            renderActiveView();
+          });
+          container.querySelectorAll('[data-del-pp]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              state.packedParcels = state.packedParcels.filter(x => x.id !== btn.dataset.delPp);
+              saveState();
+              renderActiveView();
+            });
+          });
+        }
+      }
+
+      // ================================================================
+      // CLIENT LEADERBOARD (LOYALTY TRACKER)
+      // ================================================================
+      function buildLeaderboard() {
+        const map = new Map();
+        const addRecord = (name, pieces, dateStr, source) => {
+          const clean = String(name || '').trim();
+          if (!clean) return;
+          const key = clean.toLowerCase();
+          if (!map.has(key)) {
+            map.set(key, { name: clean, orders: 0, pieces: 0, lastDate: dateStr || '', sources: new Set() });
+          }
+          const rec = map.get(key);
+          rec.orders += 1;
+          rec.pieces += Number(pieces || 0);
+          if (dateStr && (!rec.lastDate || dateStr > rec.lastDate)) rec.lastDate = dateStr;
+          rec.sources.add(source);
+        };
+
+        state.ownerLists.forEach(l => l.items.forEach(i => {
+          if (!i.carriedOver) addRecord(i.clientName, i.pieces || 0, l.date, 'Director');
+        }));
+        state.packedParcels.forEach(p => {
+          addRecord(p.clientName || p.tiktokName, p.pieces || 0, p.date, 'Shop');
+        });
+        (state.manualClients || []).forEach(mc => {
+          const key = mc.name.toLowerCase();
+          if (!map.has(key)) {
+            map.set(key, { name: mc.name, orders: 0, pieces: 0, lastDate: mc.lastDate || '', sources: new Set() });
+          }
+          const rec = map.get(key);
+          rec.orders += Number(mc.orders || 1);
+          rec.pieces += Number(mc.pieces || 0);
+          if (mc.lastDate && (!rec.lastDate || mc.lastDate > rec.lastDate)) rec.lastDate = mc.lastDate;
+          rec.sources.add('Manual');
+        });
+
+        return [...map.values()].sort((a, b) => (b.orders - a.orders) || (b.pieces - a.pieces));
+      }
+
+      function renderLeaderboard(container) {
+        const all = buildLeaderboard();
+        const q = ui.clientSearch.trim().toLowerCase();
+        const filtered = q ? all.filter(c => c.name.toLowerCase().includes(q)) : all;
+        const top3 = all.slice(0, 3);
+
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="rounded-2xl grad-hero text-white p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-wider text-sky-200 mb-1.5">
+                  <i data-lucide="trophy" class="w-3 h-3"></i> Client Loyalty & VIP Tracker
+                </div>
+                <h2 class="text-xl font-extrabold tracking-tight">Luku Designs Top Clients</h2>
+                <p class="text-xs text-blue-100 mt-0.5">Automatically compiled from Director delivery lists, Shop packed parcels & manual logs.</p>
+              </div>
+              <button type="button" id="btn-add-manual-client" class="px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-blue-50 text-xs font-bold flex items-center gap-1.5 shrink-0">
+                <i data-lucide="plus" class="w-4 h-4"></i> Log Repeat Client
+              </button>
+            </div>
+
+            <!-- Top 3 Podium Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              ${top3.map((c, idx) => {
+                const styles = [
+                  { ring: 'border-amber-300 bg-gradient-to-b from-amber-50 to-white', badge: 'bg-amber-400 text-slate-950', label: '#1 Diamond VIP' },
+                  { ring: 'border-slate-300 bg-gradient-to-b from-slate-50 to-white', badge: 'bg-slate-300 text-slate-900', label: '#2 Gold Client' },
+                  { ring: 'border-orange-200 bg-gradient-to-b from-orange-50/70 to-white', badge: 'bg-orange-300 text-slate-900', label: '#3 Silver Client' }
+                ][idx];
+                return `
+                  <div class="hover-lift rounded-2xl p-5 shadow-card border-2 ${styles.ring} text-center">
+                    <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-extrabold ${styles.badge} mb-2">${styles.label}</span>
+                    <h3 class="text-lg font-extrabold text-slate-900 truncate">${escapeHtml(c.name)}</h3>
+                    <div class="flex justify-center gap-4 mt-3 text-xs font-semibold text-slate-600">
+                      <div><p class="text-2xl font-extrabold text-blue-700">${c.orders}</p><p>Orders</p></div>
+                      <div><p class="text-2xl font-extrabold text-slate-800">${c.pieces}</p><p>Pieces</p></div>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2">Last order: ${escapeHtml(c.lastDate || '—')}</p>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Search + Full Ranking Table -->
+            <div class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-slate-900">All Tracked Clients (${all.length})</h3>
+                <input type="text" id="lb-search" value="${escapeHtml(ui.clientSearch)}" class="input-clean !w-full sm:!w-64 !py-1.5 text-xs" placeholder="Search client name..." />
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr class="bg-gradient-to-r from-slate-900 to-blue-800 text-white text-xs uppercase tracking-wider">
+                      <th class="py-3 px-3 text-center w-14">Rank</th>
+                      <th class="py-3 px-3 text-left">Client Name</th>
+                      <th class="py-3 px-3 text-center">Times Shopped</th>
+                      <th class="py-3 px-3 text-center">Total Pieces</th>
+                      <th class="py-3 px-3 text-left">Last Order</th>
+                      <th class="py-3 px-3 text-left">Tier</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-sm">
+                    ${filtered.map((c, idx) => {
+                      const tier = c.orders >= 5 ? 'Diamond VIP' : c.orders >= 3 ? 'Gold' : c.orders >= 2 ? 'Regular' : 'New';
+                      const tierCls = c.orders >= 5 ? 'bg-blue-700 text-white' : c.orders >= 3 ? 'bg-amber-100 text-amber-800' : c.orders >= 2 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600';
+                      return `
+                        <tr class="hover:bg-blue-50/40 transition">
+                          <td class="py-3 px-3 text-center font-extrabold text-blue-700">#${idx + 1}</td>
+                          <td class="py-3 px-3 font-semibold text-slate-900">${escapeHtml(c.name)}</td>
+                          <td class="py-3 px-3 text-center font-extrabold text-slate-900">${c.orders}</td>
+                          <td class="py-3 px-3 text-center text-slate-700">${c.pieces}</td>
+                          <td class="py-3 px-3 text-xs text-slate-500">${escapeHtml(c.lastDate || '—')}</td>
+                          <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${tierCls}">${tier}</span></td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('lb-search').addEventListener('input', (e) => {
+          ui.clientSearch = e.target.value;
+          renderActiveView();
+          const inp = document.getElementById('lb-search');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        });
+
+        document.getElementById('btn-add-manual-client').addEventListener('click', () => {
+          openModal(`
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-slate-900">Log Manual / Walk-In Client</h3>
+                <button type="button" id="mc-close" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <form id="mc-form" class="space-y-3">
+                <input type="text" id="mc-name" class="input-clean" placeholder="Client Name *" required />
+                <div class="grid grid-cols-2 gap-3">
+                  <input type="number" id="mc-orders" min="1" value="1" class="input-clean" placeholder="Orders" required />
+                  <input type="number" id="mc-pieces" min="0" value="1" class="input-clean" placeholder="Pieces" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl grad-btn text-white font-semibold text-sm">Add to Leaderboard</button>
+              </form>
+            </div>
+          `, 'max-w-sm');
+          document.getElementById('mc-close').addEventListener('click', closeModal);
+          document.getElementById('mc-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!state.manualClients) state.manualClients = [];
+            state.manualClients.push({
+              name: document.getElementById('mc-name').value.trim(),
+              orders: Number(document.getElementById('mc-orders').value || 1),
+              pieces: Number(document.getElementById('mc-pieces').value || 0),
+              lastDate: TODAY
+            });
+            saveState();
+            closeModal();
+            showToast('Client added to leaderboard!', 'success');
+            renderActiveView();
+          });
+        });
+      }
+
+      // ---- Global Navigation Wiring ----
+      document.querySelectorAll('[data-login-role]').forEach(btn => {
+        btn.addEventListener('click', () => requestRoleAccess(btn.dataset.loginRole));
+      });
+      document.querySelectorAll('[data-nav-role]').forEach(btn => {
+        btn.addEventListener('click', () => requestRoleAccess(btn.dataset.navRole));
+      });
+      document.getElementById('btn-open-pin-settings-login').addEventListener('click', openSettingsModal);
+      document.getElementById('btn-open-leaderboard-login').addEventListener('click', () => enterRole('leaderboard'));
+      document.getElementById('btn-settings').addEventListener('click', openSettingsModal);
+
+      const backToLogin = () => {
+        ui.activeRole = null;
+        document.getElementById('view-app').classList.add('hidden');
+        document.getElementById('view-login').classList.remove('hidden');
+        updateLoginPinBadges();
+        if (window.lucide) lucide.createIcons();
+      };
+      document.getElementById('btn-logout').addEventListener('click', backToLogin);
+      document.getElementById('btn-go-home').addEventListener('click', backToLogin);
+
+      // Init
+      updateLoginPinBadges();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
