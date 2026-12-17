@@ -255,7 +255,7 @@
         </div>
 
         <!-- Desktop Role Menu -->
-        <nav class="hidden md:flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/15">
+        <nav id="desktop-role-nav" class="hidden items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/15">
           <button type="button" data-nav-role="dispatch" class="nav-desktop-btn px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
             <i data-lucide="scan-line" class="w-3.5 h-3.5"></i> Dispatch
           </button>
@@ -271,7 +271,7 @@
         </nav>
 
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" id="btn-settings" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition" title="PIN & Data Settings">
+          <button type="button" id="btn-settings" class="hidden w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 items-center justify-center transition" title="PIN & Data Settings">
             <i data-lucide="settings" class="w-4 h-4"></i>
           </button>
           <button type="button" id="btn-logout" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5 transition" title="Switch Role / Sign Out">
@@ -286,7 +286,7 @@
     <main id="app-content" class="max-w-7xl w-full mx-auto px-4 py-5 flex-1 fade-in"></main>
 
     <!-- Mobile Bottom Navigation -->
-    <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 glass border-t border-blue-100 shadow-lg px-2 py-1.5">
+    <nav id="mobile-role-nav" class="hidden fixed bottom-0 inset-x-0 z-40 glass border-t border-blue-100 shadow-lg px-2 py-1.5">
       <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
         <button type="button" data-nav-role="dispatch" class="nav-mobile-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold text-slate-500 transition">
           <i data-lucide="scan-line" class="w-5 h-5 mb-0.5"></i>
@@ -733,6 +733,24 @@
           header.classList.add('grad-hero');
           chip.textContent = 'Leaderboard';
           sub.textContent = 'Top Clients & Repeat Order Tracker';
+        }
+
+        // Strictly show multi-area switcher & settings ONLY for Executive Director (Owner)
+        const dNav = document.getElementById('desktop-role-nav');
+        const mNav = document.getElementById('mobile-role-nav');
+        const setBtn = document.getElementById('btn-settings');
+        if (ui.ownerUnlocked) {
+          dNav.className = 'hidden md:flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/15';
+          mNav.className = 'md:hidden fixed bottom-0 inset-x-0 z-40 glass border-t border-blue-100 shadow-lg px-2 py-1.5';
+          setBtn.className = 'w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition';
+          document.body.classList.add('pb-24', 'md:pb-10');
+          document.body.classList.remove('pb-10');
+        } else {
+          dNav.className = 'hidden';
+          mNav.className = 'hidden';
+          setBtn.className = 'hidden';
+          document.body.classList.remove('pb-24', 'md:pb-10');
+          document.body.classList.add('pb-10');
         }
 
         // Update active nav highlight
