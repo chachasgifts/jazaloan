@@ -12,6 +12,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -424,7 +425,10 @@
         managerDate: TODAY,
         managerTab: 'stock', // 'stock' | 'packed'
         tiktokSearch: '',
-        clientSearch: ''
+        clientSearch: '',
+        ownerWeekDate: '',
+        managerWeekDate: TODAY,
+        managerMenuOpen: false
       };
 
       // Pick latest owner list on init
@@ -808,56 +812,132 @@
         const raw = String(text || '');
         const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
-        // 1. Sacco / Courier
+        // 1. Sacco's name — prioritize TOP of the receipt (first 4 lines)
         let sacco = '';
-        for (const known of KNOWN_SACCOS) {
-          if (raw.toLowerCase().includes(known.toLowerCase())) {
-            sacco = known;
-            break;
-          }
+        const topLines = lines.slice(0, 4);
+        for (const tLine of topLines) {
+          const hit = KNOWN_SACCOS.find(s => tLine.toLowerCase().includes(s.toLowerCase()));
+          if (hit) { sacco = hit; break; }
         }
         if (!sacco) {
-          const saccoLine = lines.find(l => /(sacco|courier|express|coach|shuttle|travels|parcel|cargo)/i.test(l));
-          if (saccoLine) sacco = saccoLine.replace(/[^a-zA-Z0-9\s&-]/g, '').trim().slice(0, 32);
+          const topKw = topLines.find(l => /(sacco|courier|express|coach|shuttle|travels|logistics|cargo|parcel)/i.test(l) && !/^(receipt|parcel\s*no|waybill|date|tel|phone)/i.test(l));
+          if (topKw) sacco = topKw.replace(/[^a-zA-Z0-9\s&-]/g, '').trim().slice(0, 36);
         }
-
-        // 2. Phone / Masked Phone (supports 0712...678, 0712****678, 0712345678, +2547...)
-        let phone = '';
-        const maskedMatch = raw.match(/(?:\+?254|0)[17]\d{1,2}[\.\*\-\sXx]{2,6}\d{2,4}/);
-        const fullMatch = raw.match(/(?:\+?254|0)[17]\d{8}\b/);
-        if (maskedMatch) phone = maskedMatch[0].replace(/\s+/g, '');
-        else if (fullMatch) phone = fullMatch[0];
-
-        // 2b. Parcel / Receipt No
-        let parcelNo = '';
-        const pMatch = raw.match(/(?:waybill|receipt|parcel|ref|no\.?|ticket|inv)[\s:#\-]*([A-Z0-9\-]{3,14})/i);
-        if (pMatch) parcelNo = pMatch[1].toUpperCase();
-
-        // 3. Client Name (1 or 2 names)
-        let clientName = '';
-        const nameMatch = raw.match(/(?:consignee|receiver|recipient|client|customer|name|to)[\s:.\-]+([A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){0,2})/i);
-        if (nameMatch) {
-          const candidate = nameMatch[1].trim();
-          if (!KNOWN_TOWNS.some(t => t.toLowerCase() === candidate.toLowerCase())) {
-            clientName = candidate;
+        if (!sacco) {
+          const firstTitle = topLines.find(l => l.length >= 3 && !/\d{5,}/.test(l) && !/^(date|time|receipt|waybill|tel|phone|from|sender|to|receiver)/i.test(l));
+          if (firstTitle) sacco = firstTitle.replace(/[^a-zA-Z0-9\s&-]/g, '').trim().slice(0, 36);
+        }
+        if (!sacco) {
+          for (const known of KNOWN_SACCOS) {
+            if (raw.toLowerCase().includes(known.toLowerCase())) { sacco = known; break; }
           }
         }
 
-        // 4. Destination
+        // Helper: extract Receiver section lines (never grab Sender details)
+        let receiverLines = [];
+        const recIdx = lines.findIndex(l => /(receiver'?s?\s*details?|receiver|consignee|recipient|deliver\s*to)/i.test(l));
+        if (recIdx !== -1) {
+          const after = lines.slice(recIdx, Math.min(lines.length, recIdx + 6));
+          for (let i = 0; i < after.length; i++) {
+            if (i > 0 && /^(sender|from\b|parcel|weight|amount|total|paid|cash|mpesa|served|thank|date|terms|signature)/i.test(after[i])) break;
+            receiverLines.push(after[i]);
+          }
+        }
+        const receiverBlock = receiverLines.join('\n');
+        const phoneRegexMasked = /(?:\+?254|0)[17]\d{1,2}[\.\*\-\sXx]{2,6}\d{2,4}/;
+        const phoneRegexFull = /(?:\+?254|0)[17]\d{8}\b/;
+
+        // 2. Receiver Name & Phone Number from Receiver Details field
+        let phone = '';
+        if (receiverBlock) {
+          const pm = receiverBlock.match(phoneRegexMasked) || receiverBlock.match(phoneRegexFull);
+          if (pm) phone = pm[0].replace(/\s+/g, '');
+        }
+        if (!phone) {
+          const allMasked = raw.match(new RegExp(phoneRegexMasked.source, 'g')) || [];
+          const allFull = raw.match(new RegExp(phoneRegexFull.source, 'g')) || [];
+          const combined = [...allMasked, ...allFull];
+          // Prefer last phone if multiple exist (sender usually appears first, receiver second)
+          if (combined.length > 0) phone = combined[combined.length - 1].replace(/\s+/g, '');
+        }
+
+        let clientName = '';
+        if (receiverLines.length > 0) {
+          // Check same line after label e.g. "Receiver: Grace Wanjiku"
+          const firstSame = receiverLines[0].match(/(?:receiver'?s?\s*details?|receiver|consignee|recipient|deliver\s*to)[\s:.\-]+([A-Za-z][A-Za-z\s]{1,28})/i);
+          if (firstSame && !/^(name|phone|tel|details)$/i.test(firstSame[1].trim())) {
+            const cleaned = firstSame[1].replace(/\b(tel|phone|no|dest|destination)\b.*/i, '').trim();
+            if (cleaned.length >= 2 && !KNOWN_TOWNS.some(t => t.toLowerCase() === cleaned.toLowerCase())) {
+              clientName = cleaned;
+            }
+          }
+          // Check lines directly under Receiver Details
+          if (!clientName) {
+            for (let i = 1; i < receiverLines.length; i++) {
+              let l = receiverLines[i].replace(/^(name|client|customer)[\s:.\-]+/i, '').trim();
+              if (/^(tel|phone|mobile|contact|dest|destination|town|branch|station)/i.test(l)) continue;
+              if (phoneRegexMasked.test(l) || phoneRegexFull.test(l)) {
+                l = l.replace(phoneRegexMasked, '').replace(phoneRegexFull, '').trim();
+              }
+              const onlyWords = l.match(/^[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){0,2}/);
+              if (onlyWords && !KNOWN_TOWNS.some(t => t.toLowerCase() === onlyWords[0].toLowerCase())) {
+                clientName = onlyWords[0].trim();
+                break;
+              }
+            }
+          }
+        }
+        if (!clientName) {
+          const fallbackName = raw.match(/(?:consignee|receiver|recipient|client|customer|name)[\s:.\-]+([A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){0,2})/i);
+          if (fallbackName && !KNOWN_TOWNS.some(t => t.toLowerCase() === fallbackName[1].trim().toLowerCase())) {
+            clientName = fallbackName[1].trim();
+          }
+        }
+
+        // 3. Receipt / Parcel Number (labeled OR standalone code like PCXCU49G at top/bottom)
+        let parcelNo = '';
+        const pLabeled = raw.match(/(?:parcel\s*(?:no|number|#)|receipt\s*(?:no|number|#)|waybill\s*(?:no|number|#)?|tracking\s*(?:no|id)?|ref(?:erence)?\s*(?:no|#)?|ticket\s*(?:no|#)?|inv(?:oice)?\s*(?:no|#)?)[\s:.\-#]*([A-Z0-9\-]{4,16})/i);
+        if (pLabeled) {
+          parcelNo = pLabeled[1].toUpperCase();
+        }
+        if (!parcelNo) {
+          const edgeLines = [...lines.slice(0, 5), ...lines.slice(-5)];
+          for (const el of edgeLines) {
+            const tokens = el.match(/\b(?=[A-Z0-9]{6,12}\b)(?=.*[A-Z])(?=.*\d)[A-Z0-9]+\b/g) || [];
+            const valid = tokens.find(tok => !/^\d+$/.test(tok) && !tok.startsWith('254') && !tok.startsWith('07'));
+            if (valid) { parcelNo = valid; break; }
+          }
+        }
+
+        // 4. Destination — always prioritize Receiver's Details section
         let destination = '';
-        const destMatch = raw.match(/(?:dest(?:ination)?|town|branch|station|route|deliver to|to)[\s:.\-]+([A-Za-z\s]{3,20})/i);
-        if (destMatch) {
-          const dCand = destMatch[1].trim().split(/[\r\n,]/)[0].trim();
-          const matchedTown = KNOWN_TOWNS.find(t => dCand.toLowerCase().includes(t.toLowerCase()));
-          if (matchedTown) destination = matchedTown;
+        if (receiverBlock) {
+          const dRec = receiverBlock.match(/(?:dest(?:ination)?|town|branch|station|route|location|drop\s*off|address)[\s:.\-]+([A-Za-z][A-Za-z\s]{2,20})/i);
+          if (dRec) {
+            const dCand = dRec[1].trim().split(/[\r\n,]/)[0].trim();
+            const mt = KNOWN_TOWNS.find(t => dCand.toLowerCase().includes(t.toLowerCase()));
+            destination = mt || dCand;
+          }
+          if (!destination) {
+            for (const town of KNOWN_TOWNS) {
+              if (new RegExp('\\b' + town + '\\b', 'i').test(receiverBlock)) {
+                destination = town;
+                break;
+              }
+            }
+          }
+        }
+        if (!destination) {
+          const destMatch = raw.match(/(?:dest(?:ination)?|town|branch|station|route|deliver\s*to)[\s:.\-]+([A-Za-z\s]{3,20})/i);
+          if (destMatch) {
+            const dCand = destMatch[1].trim().split(/[\r\n,]/)[0].trim();
+            const mt = KNOWN_TOWNS.find(t => dCand.toLowerCase().includes(t.toLowerCase()));
+            if (mt) destination = mt;
+          }
         }
         if (!destination) {
           for (const town of KNOWN_TOWNS) {
-            const re = new RegExp('\\b' + town + '\\b', 'i');
-            if (re.test(raw)) {
-              destination = town;
-              break;
-            }
+            if (new RegExp('\\b' + town + '\\b', 'i').test(raw)) { destination = town; break; }
           }
         }
 
@@ -1114,6 +1194,237 @@
         showToast('Shop closing PDF downloaded!', 'success');
       }
 
+      // ---- Week Range Helper (Monday–Sunday) ----
+      function getWeekBounds(dateStr) {
+        const d = new Date((dateStr || TODAY) + 'T00:00:00');
+        const day = d.getDay(); // 0=Sun, 1=Mon...
+        const diffToMon = (day === 0 ? -6 : 1 - day);
+        const start = new Date(d);
+        start.setDate(d.getDate() + diffToMon);
+        const end = new Date(start);
+        end.setDate(start.getDate() + 6);
+        const fmt = (dt) => dt.toISOString().slice(0, 10);
+        return { start: fmt(start), end: fmt(end) };
+      }
+
+      // ---- Stamp Receipt Photo with Client Name & Destination Tag ----
+      function stampReceiptImageBlob(receipt) {
+        return new Promise((resolve) => {
+          if (!receipt.imageData) { resolve(null); return; }
+          const img = new Image();
+          img.onload = () => {
+            const tagH = Math.max(66, Math.round(img.width * 0.105));
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height + tagH;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+
+            // Gradient blue footer tag bar
+            const grad = ctx.createLinearGradient(0, img.height, canvas.width, img.height + tagH);
+            grad.addColorStop(0, '#0f172a');
+            grad.addColorStop(1, '#1d4ed8');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, img.height, canvas.width, tagH);
+
+            const pad = Math.max(12, Math.round(canvas.width * 0.025));
+            const fs1 = Math.max(15, Math.round(tagH * 0.34));
+            const fs2 = Math.max(12, Math.round(tagH * 0.25));
+
+            const client = receipt.manualClient || receipt.clientName || 'Client';
+            const dest = receipt.manualDest || receipt.destination || '—';
+            const meta = [receipt.sacco, receipt.parcelNo ? 'Ref: ' + receipt.parcelNo : '', receipt.date].filter(Boolean).join(' • ');
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `700 ${fs1}px Inter, Arial, sans-serif`;
+            ctx.fillText(`LUKU DESIGNS  |  ${client} — ${dest}`, pad, img.height + Math.round(tagH * 0.44));
+
+            ctx.fillStyle = '#bae6fd';
+            ctx.font = `500 ${fs2}px Inter, Arial, sans-serif`;
+            ctx.fillText(meta, pad, img.height + Math.round(tagH * 0.80));
+
+            canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.84);
+          };
+          img.onerror = () => resolve(null);
+          img.src = receipt.imageData;
+        });
+      }
+
+      async function downloadSingleTaggedReceipt(receipt) {
+        const blob = await stampReceiptImageBlob(receipt);
+        if (!blob) { showToast('No photo saved for this entry.', 'warning'); return; }
+        const url = URL.createObjectURL(blob);
+        const safe = (s) => String(s || 'item').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `LukuDesigns_${safe(receipt.manualClient || receipt.clientName)}_${safe(receipt.manualDest || receipt.destination)}_${safe(receipt.parcelNo || receipt.date)}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Tagged receipt downloaded!', 'success');
+      }
+
+      async function downloadDispatchReceiptsZip(dateStr) {
+        if (!window.JSZip) { showToast('ZIP library still loading, please retry.', 'warning'); return; }
+        const withPhotos = state.dispatchReceipts.filter(r => r.date === dateStr && r.imageData);
+        if (!withPhotos.length) {
+          showToast('No scanned receipt photos saved for this date.', 'warning');
+          return;
+        }
+        showToast(`Preparing ZIP with ${withPhotos.length} tagged receipt(s)...`, 'info');
+        const zip = new JSZip();
+        const safe = (s) => String(s || 'item').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+        const manifestLines = [
+          `LUKU DESIGNS — SCANNED RECEIPTS (${formatDisplayDate(dateStr)})`,
+          `Total Receipt Photos: ${withPhotos.length}`,
+          '---------------------------------------'
+        ];
+
+        for (let i = 0; i < withPhotos.length; i++) {
+          const r = withPhotos[i];
+          const blob = await stampReceiptImageBlob(r);
+          const client = r.manualClient || r.clientName || 'Client';
+          const dest = r.manualDest || r.destination || 'Destination';
+          const fname = `${String(i + 1).padStart(2, '0')}_${safe(client)}_${safe(dest)}${r.parcelNo ? '_' + safe(r.parcelNo) : ''}.jpg`;
+          if (blob) zip.file(fname, blob);
+          manifestLines.push(`${i + 1}. ${fname} | ${client} -> ${dest} | ${r.sacco || ''} | ${r.phone || ''} | Ref: ${r.parcelNo || '—'}`);
+        }
+        zip.file('RECEIPT_INDEX.txt', manifestLines.join('\n'));
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `LukuDesigns_TaggedReceipts_${dateStr}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showToast('Tagged receipts ZIP downloaded!', 'success');
+      }
+
+      // ---- Delivery Status Lookup for Shop Manager TikTok Search ----
+      function lookupDeliveryStatus(parcel) {
+        const namesToTry = [norm(parcel.clientName), norm((parcel.tiktokName || '').replace(/^@/, ''))].filter(Boolean);
+        // 1. Check Dispatch Receipts first (exact sent receipts)
+        const recMatch = [...state.dispatchReceipts]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .find(r => {
+            const rn = norm(r.manualClient || r.clientName);
+            return rn && namesToTry.some(n => rn.includes(n) || n.includes(rn));
+          });
+        if (recMatch) {
+          return {
+            status: 'delivered',
+            label: `Delivered / Dispatched`,
+            date: recMatch.date,
+            detail: [recMatch.sacco, recMatch.parcelNo].filter(Boolean).join(' • ')
+          };
+        }
+        // 2. Check Owner Delivery Lists
+        const sortedLists = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
+        for (const l of sortedLists) {
+          const hit = l.items.find(i => {
+            const iname = norm(i.clientName);
+            return iname && namesToTry.some(n => iname.includes(n) || n.includes(iname));
+          });
+          if (hit) {
+            if (hit.status === 'dispatched') {
+              return { status: 'delivered', label: 'Delivered / Dispatched', date: l.date, detail: [hit.sacco, hit.parcelNo].filter(Boolean).join(' • ') };
+            }
+            if (hit.status === 'failed') {
+              return { status: 'failed', label: 'Not Delivered (Missed)', date: l.date, detail: hit.failReason || '' };
+            }
+            return { status: 'pending', label: 'Pending Dispatch', date: l.date, detail: '' };
+          }
+        }
+        return { status: 'pending', label: 'Not Yet Delivered', date: '', detail: '' };
+      }
+
+      // ---- Shop Manager Weekly Sales & Best Sellers PDF ----
+      function downloadManagerWeeklyPdf(anyDateInWeek) {
+        if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
+        const { start, end } = getWeekBounds(anyDateInWeek);
+        const weekLogs = state.shopLogs.filter(l => l.date >= start && l.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+
+        const doc = createBrandedPdfDoc(
+          'Shop Manager — Weekly Sales & Best Sellers Report',
+          `${formatDisplayDate(start)} – ${formatDisplayDate(end)}`,
+          `REF: LD-WKS-${start.replace(/-/g, '')}`
+        );
+
+        const catTotals = state.categories.map(cat => {
+          let sold = 0, restocked = 0;
+          let latestRem = 0;
+          weekLogs.forEach(l => {
+            const it = l.items[cat.id];
+            if (it) {
+              sold += Number(it.sold || 0);
+              restocked += Number(it.restocked || 0);
+              latestRem = Number(it.remaining || 0);
+            }
+          });
+          return { name: cat.name, sold, restocked, latestRem };
+        }).sort((a, b) => b.sold - a.sold);
+
+        const grandSold = catTotals.reduce((s, c) => s + c.sold, 0);
+        const bestSeller = catTotals[0] && catTotals[0].sold > 0 ? `${catTotals[0].name} (${catTotals[0].sold} pcs)` : '—';
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.text(`Weekly Total Sold: ${grandSold} pcs   |   Best Seller: ${bestSeller}   |   Days Logged: ${weekLogs.length}`, 14, 38);
+
+        const summaryRows = catTotals.map((c, idx) => [
+          idx + 1,
+          c.name,
+          String(c.sold),
+          String(c.restocked),
+          String(c.latestRem),
+          grandSold > 0 ? `${Math.round((c.sold / grandSold) * 100)}%` : '0%'
+        ]);
+        summaryRows.push(['', 'WEEKLY TOTALS', String(grandSold), String(catTotals.reduce((s, c) => s + c.restocked, 0)), '—', '100%']);
+
+        doc.autoTable({
+          startY: 43,
+          head: [['Rank', 'Item Category', 'Total Sold', 'Restocked', 'Latest Stock', 'Share']],
+          body: summaryRows,
+          theme: 'grid',
+          headStyles: { fillColor: [3, 105, 161], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.5 },
+          alternateRowStyles: { fillColor: [240, 249, 255] },
+          columnStyles: { 0: { cellWidth: 14, halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'center' } }
+        });
+
+        // Daily Breakdown Matrix
+        if (weekLogs.length > 0) {
+          const nextY = doc.lastAutoTable.finalY + 9;
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.text('Daily Pieces Sold Breakdown', 14, nextY);
+          const dHead = ['Date', ...state.categories.map(c => c.name.slice(0, 12)), 'Total'];
+          const dBody = weekLogs.map(l => {
+            const vals = state.categories.map(c => Number((l.items[c.id] && l.items[c.id].sold) || 0));
+            return [l.date, ...vals.map(String), String(vals.reduce((a, b) => a + b, 0))];
+          });
+          doc.autoTable({
+            startY: nextY + 3,
+            head: [dHead],
+            body: dBody,
+            theme: 'grid',
+            headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 7.5, fontStyle: 'bold' },
+            bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59], cellPadding: 2 }
+          });
+        }
+
+        addPdfFooter(doc);
+        doc.save(`LukuDesigns_WeeklySales_${start}_to_${end}.pdf`);
+        showToast('Weekly sales & best sellers PDF downloaded!', 'success');
+      }
+
       // ================================================================
       // PORTAL 1: DISPATCH TEAM
       // ================================================================
@@ -1328,6 +1639,43 @@
                 </table>
               </div>
             </section>
+
+            <!-- Saved Scanned Receipts Gallery & Tagged ZIP -->
+            <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="images" class="w-4 h-4 text-blue-700"></i>
+                    Saved Receipt Photos (${dateReceipts.filter(r => r.imageData).length})
+                  </h2>
+                  <p class="text-xs text-slate-500">Each downloaded receipt is stamped with a Client Name & Destination tag ready to send to clients.</p>
+                </div>
+                <button type="button" id="btn-dl-receipts-zip" class="px-4 py-2 rounded-xl bg-gradient-to-r from-slate-900 to-blue-800 hover:brightness-110 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition">
+                  <i data-lucide="archive" class="w-4 h-4"></i> Download All Tagged (.zip)
+                </button>
+              </div>
+              <div class="p-4">
+                ${dateReceipts.filter(r => r.imageData).length === 0
+                  ? `<p class="text-xs text-slate-400 text-center py-6">No scanned receipt photos saved for ${escapeHtml(formatDisplayDate(ui.dispatchDate))}. Snap or upload receipt images above to save them here.</p>`
+                  : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      ${dateReceipts.filter(r => r.imageData).map((r, idx) => `
+                        <div class="border border-blue-100 rounded-xl overflow-hidden bg-slate-50 flex flex-col shadow-sm">
+                          <img src="${r.imageData}" alt="Receipt" class="h-44 w-full object-contain bg-slate-100 p-2" />
+                          <div class="p-3 bg-gradient-to-r from-slate-900 to-blue-800 text-white">
+                            <p class="text-xs font-bold truncate">#${idx + 1} ${escapeHtml(r.manualClient || r.clientName || 'Client')} — ${escapeHtml(r.manualDest || r.destination || '—')}</p>
+                            <p class="text-[10px] text-sky-200 truncate">${escapeHtml(r.sacco || '')}${r.parcelNo ? ' • Ref: ' + escapeHtml(r.parcelNo) : ''}</p>
+                          </div>
+                          <div class="p-2 flex justify-end bg-white">
+                            <button type="button" data-dl-one-receipt="${r.id}" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1 transition">
+                              <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Tagged Photo
+                            </button>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>`
+                }
+              </div>
+            </section>
           </div>
         `;
 
@@ -1493,6 +1841,16 @@
             };
             renderActiveView();
             window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        });
+
+        const zipBtn = document.getElementById('btn-dl-receipts-zip');
+        if (zipBtn) zipBtn.addEventListener('click', () => downloadDispatchReceiptsZip(ui.dispatchDate));
+
+        container.querySelectorAll('[data-dl-one-receipt]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const r = state.dispatchReceipts.find(x => x.id === btn.dataset.dlOneReceipt);
+            if (r) downloadSingleTaggedReceipt(r);
           });
         });
 
@@ -1743,6 +2101,80 @@
             renderActiveView();
           });
 
+          container.querySelectorAll('[data-edit-oi]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const item = listObj.items.find(x => x.id === btn.dataset.editOi);
+              if (!item) return;
+              openModal(`
+                <div class="p-6">
+                  <div class="flex items-center justify-between mb-4">
+                    <h3 class="font-bold text-slate-900">Edit Parcel Request</h3>
+                    <button type="button" id="eoi-close" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+                  </div>
+                  <form id="eoi-form" class="space-y-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Client Name *</label>
+                      <input type="text" id="eoi-client" value="${escapeHtml(item.clientName)}" class="input-clean" required />
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Destination *</label>
+                        <input type="text" id="eoi-dest" list="town-suggestions-owner" value="${escapeHtml(item.destination)}" class="input-clean" required />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+                        <input type="text" id="eoi-phone" value="${escapeHtml(item.phone || '')}" class="input-clean" />
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Pieces</label>
+                        <input type="number" min="0" id="eoi-pieces" value="${escapeHtml(item.pieces || '')}" class="input-clean" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Priority</label>
+                        <select id="eoi-priority" class="input-clean">
+                          <option value="urgent" ${item.priority === 'urgent' ? 'selected' : ''}>Urgent</option>
+                          <option value="high" ${item.priority === 'high' ? 'selected' : ''}>High</option>
+                          <option value="normal" ${item.priority === 'normal' ? 'selected' : ''}>Normal</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                        <select id="eoi-status" class="input-clean">
+                          <option value="pending" ${item.status === 'pending' ? 'selected' : ''}>Pending</option>
+                          <option value="dispatched" ${item.status === 'dispatched' ? 'selected' : ''}>Sent</option>
+                          <option value="failed" ${item.status === 'failed' ? 'selected' : ''}>Missed</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Notes / Failure Reason</label>
+                      <input type="text" id="eoi-reason" value="${escapeHtml(item.failReason || '')}" class="input-clean" />
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-xl grad-btn-owner text-white font-semibold text-sm">Save Changes</button>
+                  </form>
+                </div>
+              `);
+              document.getElementById('eoi-close').addEventListener('click', closeModal);
+              document.getElementById('eoi-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                item.clientName = document.getElementById('eoi-client').value.trim();
+                item.destination = document.getElementById('eoi-dest').value.trim();
+                item.phone = document.getElementById('eoi-phone').value.trim();
+                const pcsVal = document.getElementById('eoi-pieces').value;
+                item.pieces = pcsVal ? Number(pcsVal) : '';
+                item.priority = document.getElementById('eoi-priority').value;
+                item.status = document.getElementById('eoi-status').value;
+                item.failReason = document.getElementById('eoi-reason').value.trim();
+                saveState();
+                closeModal();
+                showToast('Parcel request updated!', 'success');
+                renderActiveView();
+              });
+            });
+          });
+
           container.querySelectorAll('[data-del-oi]').forEach(btn => {
             btn.addEventListener('click', () => {
               listObj.items = listObj.items.filter(x => x.id !== btn.dataset.delOi);
@@ -1811,6 +2243,10 @@
         }
 
         if (ui.ownerTab === 'history') {
+          const wp = document.getElementById('owner-week-picker');
+          if (wp) wp.addEventListener('change', (e) => { ui.ownerWeekDate = e.target.value; renderActiveView(); });
+          const wc = document.getElementById('btn-owner-week-clear');
+          if (wc) wc.addEventListener('click', () => { ui.ownerWeekDate = ''; renderActiveView(); });
           container.querySelectorAll('[data-open-ol]').forEach(btn => {
             btn.addEventListener('click', () => {
               ui.ownerListId = btn.dataset.openOl;
@@ -1862,7 +2298,7 @@
                       <th class="py-3 px-3 text-left">Priority</th>
                       <th class="py-3 px-3 text-left">Status</th>
                       <th class="py-3 px-3 text-left">Notes / Fail Reason</th>
-                      <th class="py-3 px-3 text-center w-12">Del</th>
+                      <th class="py-3 px-3 text-center w-24">Actions</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100 text-sm">
@@ -1896,7 +2332,10 @@
                             <input type="text" data-reason-oi="${item.id}" value="${escapeHtml(item.failReason || (item.status === 'dispatched' ? `${item.sacco} ${item.parcelNo}`.trim() : ''))}" class="input-clean !py-1 !px-2 text-xs" placeholder="Reason / note..." />
                           </td>
                           <td class="py-3 px-3 text-center">
-                            <button type="button" data-del-oi="${item.id}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            <div class="inline-flex items-center gap-1">
+                              <button type="button" data-edit-oi="${item.id}" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-100 transition" title="Edit parcel request"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                              <button type="button" data-del-oi="${item.id}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            </div>
                           </td>
                         </tr>
                       `).join('')}
@@ -1992,30 +2431,76 @@
 
       function renderOwnerHistoryTab() {
         const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
+        const hasWeekFilter = Boolean(ui.ownerWeekDate);
+        const bounds = hasWeekFilter ? getWeekBounds(ui.ownerWeekDate) : null;
+        const filtered = hasWeekFilter ? sorted.filter(l => l.date >= bounds.start && l.date <= bounds.end) : sorted;
+
+        const wTotal = filtered.reduce((s, l) => s + l.items.length, 0);
+        const wSent = filtered.reduce((s, l) => s + l.items.filter(i => i.status === 'dispatched').length, 0);
+        const wFail = filtered.reduce((s, l) => s + l.items.filter(i => i.status === 'failed').length, 0);
+        const wRate = wTotal > 0 ? Math.round((wSent / wTotal) * 100) : 0;
+
         return `
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            ${sorted.map(l => {
-              const sent = l.items.filter(i => i.status === 'dispatched').length;
-              const fail = l.items.filter(i => i.status === 'failed').length;
-              const active = l.id === ui.ownerListId;
-              return `
-                <div class="hover-lift bg-white rounded-2xl p-5 shadow-card border ${active ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200'} flex flex-col gap-3">
-                  <div class="flex items-start justify-between gap-2">
-                    <div>
-                      <p class="text-xs font-bold text-blue-700">${escapeHtml(formatDisplayDate(l.date))}</p>
-                      <h4 class="font-bold text-slate-900 mt-0.5">${escapeHtml(l.title)}</h4>
-                    </div>
-                    ${active ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">Active</span>` : ''}
-                  </div>
-                  <div class="flex items-center gap-3 text-xs font-semibold">
-                    <span class="text-slate-700">${l.items.length} total</span>
-                    <span class="text-emerald-600">${sent} sent</span>
-                    <span class="text-rose-600">${fail} missed</span>
-                  </div>
-                  <button type="button" data-open-ol="${l.id}" class="mt-auto w-full py-2 rounded-xl bg-slate-900 hover:bg-blue-900 text-white text-xs font-bold transition">Open List</button>
+          <div class="space-y-4">
+            <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Search Weekly Performance by Date</h3>
+                <p class="text-xs text-slate-500">${hasWeekFilter ? `Showing week: <b>${escapeHtml(formatDisplayDate(bounds.start))} – ${escapeHtml(formatDisplayDate(bounds.end))}</b>` : 'Pick any date to view that Mon–Sun week’s delivery lists and results.'}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="date" id="owner-week-picker" value="${escapeHtml(ui.ownerWeekDate)}" class="input-clean !w-auto !py-1.5 text-xs font-semibold" />
+                ${hasWeekFilter ? `<button type="button" id="btn-owner-week-clear" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700">Show All</button>` : ''}
+              </div>
+            </div>
+
+            ${hasWeekFilter ? `
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+                  <p class="text-[10px] font-bold uppercase text-slate-500">Week Parcels</p>
+                  <p class="text-xl font-extrabold text-slate-900">${wTotal}</p>
                 </div>
-              `;
-            }).join('')}
+                <div class="bg-white rounded-2xl p-3.5 border border-emerald-100 shadow-sm">
+                  <p class="text-[10px] font-bold uppercase text-emerald-700">Dispatched</p>
+                  <p class="text-xl font-extrabold text-emerald-600">${wSent}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-3.5 border border-rose-100 shadow-sm">
+                  <p class="text-[10px] font-bold uppercase text-rose-700">Missed / Failed</p>
+                  <p class="text-xl font-extrabold text-rose-600">${wFail}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-3.5 border border-blue-100 shadow-sm">
+                  <p class="text-[10px] font-bold uppercase text-blue-700">Success Rate</p>
+                  <p class="text-xl font-extrabold text-blue-700">${wRate}%</p>
+                </div>
+              </div>
+            ` : ''}
+
+            ${filtered.length === 0
+              ? `<div class="bg-white rounded-2xl p-8 text-center text-slate-400 shadow-card border border-slate-200 text-sm">No delivery lists found for this selection.</div>`
+              : `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  ${filtered.map(l => {
+                    const sent = l.items.filter(i => i.status === 'dispatched').length;
+                    const fail = l.items.filter(i => i.status === 'failed').length;
+                    const active = l.id === ui.ownerListId;
+                    return `
+                      <div class="hover-lift bg-white rounded-2xl p-5 shadow-card border ${active ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200'} flex flex-col gap-3">
+                        <div class="flex items-start justify-between gap-2">
+                          <div>
+                            <p class="text-xs font-bold text-blue-700">${escapeHtml(formatDisplayDate(l.date))}</p>
+                            <h4 class="font-bold text-slate-900 mt-0.5">${escapeHtml(l.title)}</h4>
+                          </div>
+                          ${active ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">Active</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-3 text-xs font-semibold">
+                          <span class="text-slate-700">${l.items.length} total</span>
+                          <span class="text-emerald-600">${sent} sent</span>
+                          <span class="text-rose-600">${fail} missed</span>
+                        </div>
+                        <button type="button" data-open-ol="${l.id}" class="mt-auto w-full py-2 rounded-xl bg-slate-900 hover:bg-blue-900 text-white text-xs font-bold transition">Open List</button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>`
+            }
           </div>
         `;
       }
@@ -2045,15 +2530,24 @@
       // ================================================================
       function getOrCreateShopLog(dateStr) {
         let log = state.shopLogs.find(l => l.date === dateStr);
+        const prevLogs = state.shopLogs.filter(l => l.date < dateStr).sort((a, b) => b.date.localeCompare(a.date));
+        const prev = prevLogs[0] || null;
         if (!log) {
           log = { date: dateStr, items: {}, updatedAt: new Date().toISOString() };
           state.categories.forEach(c => {
-            log.items[c.id] = { sold: 0, restocked: 0, remaining: 0 };
+            const openVal = prev && prev.items[c.id] ? Number(prev.items[c.id].remaining || 0) : 0;
+            log.items[c.id] = { opening: openVal, sold: 0, restocked: 0, remaining: openVal };
           });
           state.shopLogs.push(log);
         } else {
           state.categories.forEach(c => {
-            if (!log.items[c.id]) log.items[c.id] = { sold: 0, restocked: 0, remaining: 0 };
+            if (!log.items[c.id]) {
+              const openVal = prev && prev.items[c.id] ? Number(prev.items[c.id].remaining || 0) : 0;
+              log.items[c.id] = { opening: openVal, sold: 0, restocked: 0, remaining: openVal };
+            } else if (typeof log.items[c.id].opening === 'undefined') {
+              const row = log.items[c.id];
+              row.opening = Math.max(0, Number(row.remaining || 0) + Number(row.sold || 0) - Number(row.restocked || 0));
+            }
           });
         }
         return log;
@@ -2085,12 +2579,22 @@
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <input type="date" id="mgr-date-picker" value="${ui.managerDate}" class="rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white border-0" />
-                <button type="button" id="btn-mgr-pdf" class="px-3.5 py-2 rounded-xl bg-white text-cyan-900 hover:bg-cyan-50 text-xs font-bold flex items-center gap-1.5 transition">
-                  <i data-lucide="download" class="w-3.5 h-3.5"></i> Closing PDF
-                </button>
-                <button type="button" id="btn-mgr-share" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-                  <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share
-                </button>
+                <div class="relative">
+                  <button type="button" id="btn-mgr-report-menu" class="px-3.5 py-2 rounded-xl bg-white text-cyan-900 hover:bg-cyan-50 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Report <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <div id="mgr-report-dropdown" class="${ui.managerMenuOpen ? '' : 'hidden'} absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 text-slate-800">
+                    <button type="button" id="btn-mgr-pdf" class="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-cyan-50 flex items-center gap-2">
+                      <i data-lucide="file-text" class="w-3.5 h-3.5 text-cyan-700"></i> Daily Closing PDF
+                    </button>
+                    <button type="button" id="btn-mgr-weekly-pdf" class="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-blue-50 flex items-center gap-2">
+                      <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-blue-700"></i> Weekly Sales & Best Sellers
+                    </button>
+                    <button type="button" id="btn-mgr-share" class="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-slate-50 flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
+                      <i data-lucide="share-2" class="w-3.5 h-3.5 text-slate-600"></i> Share Daily Summary
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2134,30 +2638,33 @@
                       <tr class="bg-gradient-to-r from-cyan-800 to-sky-600 text-white text-xs uppercase tracking-wider">
                         <th class="py-3 px-3 text-center w-10">#</th>
                         <th class="py-3 px-3 text-left">Item Category</th>
-                        <th class="py-3 px-3 text-center">Sold Today</th>
+                        <th class="py-3 px-3 text-center">Opening</th>
                         <th class="py-3 px-3 text-center">Restocked</th>
                         <th class="py-3 px-3 text-center">Stock Left</th>
+                        <th class="py-3 px-3 text-center">Sold Today (Auto)</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
                       ${state.categories.map((cat, idx) => {
-                        const row = log.items[cat.id] || { sold: 0, restocked: 0, remaining: 0 };
+                        const row = log.items[cat.id] || { opening: 0, sold: 0, restocked: 0, remaining: 0 };
                         return `
                           <tr class="hover:bg-cyan-50/40 transition">
                             <td class="py-3 px-3 text-center font-bold text-cyan-800">${idx + 1}</td>
                             <td class="py-3 px-3 font-semibold text-slate-900">${escapeHtml(cat.name)}</td>
-                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="sold" data-cat-id="${cat.id}" value="${row.sold}" class="input-clean !w-24 text-center font-bold mx-auto" /></td>
-                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="restocked" data-cat-id="${cat.id}" value="${row.restocked}" class="input-clean !w-24 text-center mx-auto" /></td>
-                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="remaining" data-cat-id="${cat.id}" value="${row.remaining}" class="input-clean !w-24 text-center font-bold text-blue-700 mx-auto" /></td>
+                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="opening" data-cat-id="${cat.id}" value="${row.opening}" class="input-clean !w-20 text-center mx-auto" /></td>
+                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="restocked" data-cat-id="${cat.id}" value="${row.restocked}" class="input-clean !w-20 text-center mx-auto" /></td>
+                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="remaining" data-cat-id="${cat.id}" value="${row.remaining}" class="input-clean !w-20 text-center font-bold text-blue-700 mx-auto" /></td>
+                            <td class="py-2 px-3 text-center"><input type="number" min="0" data-stock-field="sold" data-cat-id="${cat.id}" value="${row.sold}" class="input-clean !w-20 text-center font-extrabold text-cyan-800 bg-cyan-50 mx-auto" /></td>
                           </tr>
                         `;
                       }).join('')}
                       <tr class="bg-slate-50 font-extrabold text-slate-900">
                         <td class="py-3 px-3"></td>
                         <td class="py-3 px-3">TOTALS</td>
-                        <td class="py-3 px-3 text-center text-cyan-800">${totalSold}</td>
-                        <td class="py-3 px-3 text-center">—</td>
+                        <td class="py-3 px-3 text-center text-slate-700">${state.categories.reduce((s, c) => s + Number(log.items[c.id]?.opening || 0), 0)}</td>
+                        <td class="py-3 px-3 text-center text-slate-700">${state.categories.reduce((s, c) => s + Number(log.items[c.id]?.restocked || 0), 0)}</td>
                         <td class="py-3 px-3 text-center text-blue-800">${totalRem}</td>
+                        <td class="py-3 px-3 text-center text-cyan-800 text-base">${totalSold} pcs sold</td>
                       </tr>
                     </tbody>
                   </table>
@@ -2178,16 +2685,26 @@
                     <div class="mt-3 divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-xs">
                       ${searchMatches.length === 0
                         ? `<p class="p-3 text-center text-slate-400">No packed parcels match "${escapeHtml(ui.tiktokSearch)}"</p>`
-                        : searchMatches.map(m => `
-                          <div class="p-2.5 flex items-center justify-between gap-2 bg-slate-50/50">
+                        : searchMatches.map(m => {
+                          const ds = lookupDeliveryStatus(m);
+                          const badge = ds.status === 'delivered'
+                            ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Delivered ${escapeHtml(ds.date)}${ds.detail ? ' • ' + escapeHtml(ds.detail) : ''}</span>`
+                            : ds.status === 'failed'
+                            ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">Not Delivered (${escapeHtml(ds.detail || 'Missed')})</span>`
+                            : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Not Yet Delivered</span>`;
+                          return `
+                          <div class="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
                             <div>
                               <span class="font-bold text-slate-900">${escapeHtml(m.tiktokName)}</span>
                               <span class="text-slate-500 ml-1">${escapeHtml(m.clientName || '')}</span>
-                              <span class="text-slate-400 ml-2">${escapeHtml(m.date)}</span>
+                              <span class="text-slate-400 ml-2">Packed: ${escapeHtml(m.date)}</span>
                             </div>
-                            <span class="font-bold text-blue-700">${m.pieces} pcs</span>
+                            <div class="flex items-center gap-2">
+                              ${badge}
+                              <span class="font-bold text-blue-700">${m.pieces} pcs</span>
+                            </div>
                           </div>
-                        `).join('')}
+                        `; }).join('')}
                     </div>
                   ` : ''}
                 </div>
@@ -2254,7 +2771,44 @@
           ui.managerDate = e.target.value;
           renderActiveView();
         });
-        document.getElementById('btn-mgr-pdf').addEventListener('click', () => downloadManagerPdf(ui.managerDate));
+        document.getElementById('btn-mgr-report-menu').addEventListener('click', (e) => {
+          e.stopPropagation();
+          ui.managerMenuOpen = !ui.managerMenuOpen;
+          const dd = document.getElementById('mgr-report-dropdown');
+          if (dd) dd.classList.toggle('hidden', !ui.managerMenuOpen);
+        });
+        document.getElementById('btn-mgr-pdf').addEventListener('click', () => {
+          ui.managerMenuOpen = false;
+          downloadManagerPdf(ui.managerDate);
+        });
+        document.getElementById('btn-mgr-weekly-pdf').addEventListener('click', () => {
+          ui.managerMenuOpen = false;
+          renderActiveView();
+          openModal(`
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-bold text-slate-900">Weekly Sales & Best Sellers PDF</h3>
+                  <p class="text-xs text-slate-500">Pick any date inside the week you want to report.</p>
+                </div>
+                <button type="button" id="wpdf-close" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <form id="wpdf-form" class="space-y-4">
+                <input type="date" id="wpdf-date" value="${ui.managerWeekDate || ui.managerDate}" class="input-clean" required />
+                <button type="submit" class="w-full py-2.5 rounded-xl grad-btn-manager text-white font-semibold text-sm flex items-center justify-center gap-2">
+                  <i data-lucide="download" class="w-4 h-4"></i> Download Weekly Report PDF
+                </button>
+              </form>
+            </div>
+          `, 'max-w-sm');
+          document.getElementById('wpdf-close').addEventListener('click', closeModal);
+          document.getElementById('wpdf-form').addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            ui.managerWeekDate = document.getElementById('wpdf-date').value;
+            closeModal();
+            downloadManagerWeeklyPdf(ui.managerWeekDate);
+          });
+        });
         document.getElementById('btn-mgr-share').addEventListener('click', () => {
           const lines = [
             `LUKU DESIGNS — SHOP CLOSING (${formatDisplayDate(ui.managerDate)})`,
@@ -2275,7 +2829,15 @@
             inp.addEventListener('change', () => {
               const catId = inp.dataset.catId;
               const field = inp.dataset.stockField;
-              log.items[catId][field] = Math.max(0, Number(inp.value || 0));
+              const item = log.items[catId];
+              item[field] = Math.max(0, Number(inp.value || 0));
+              const openVal = Number(item.opening || 0);
+              const restockVal = Number(item.restocked || 0);
+              if (field === 'remaining' || field === 'restocked' || field === 'opening') {
+                item.sold = Math.max(0, openVal + restockVal - Number(item.remaining || 0));
+              } else if (field === 'sold') {
+                item.remaining = Math.max(0, openVal + restockVal - Number(item.sold || 0));
+              }
               log.updatedAt = new Date().toISOString();
               saveState();
               renderActiveView();
