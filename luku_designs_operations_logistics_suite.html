@@ -391,6 +391,7 @@
           ownerLists: [],
           shopLogs: [],
           packedParcels: [],
+          deliveredParcels: [],
           manualClients: []
         };
       }
@@ -443,6 +444,7 @@
           if (!raw) return getDefaultState();
           const parsed = JSON.parse(raw);
           if (!parsed || !Array.isArray(parsed.dispatchReceipts)) return getDefaultState();
+          if (!Array.isArray(parsed.deliveredParcels)) parsed.deliveredParcels = [];
           return parsed;
         } catch {
           return getDefaultState();
@@ -1344,6 +1346,32 @@
         return { status: 'pending', label: 'Not Yet Delivered', date: '', detail: '' };
       }
 
+      // ---- Auto-move delivered parcels out of active Shop Manager Packed Parcels ----
+      function syncDeliveredPackedParcels() {
+        if (!Array.isArray(state.deliveredParcels)) state.deliveredParcels = [];
+        const stillWaiting = [];
+        let movedCount = 0;
+        for (const p of state.packedParcels) {
+          const ds = lookupDeliveryStatus(p);
+          if (ds.status === 'delivered') {
+            state.deliveredParcels.unshift({
+              ...p,
+              deliveredDate: ds.date || TODAY,
+              deliveredDetail: ds.detail || '',
+              removedAt: new Date().toISOString()
+            });
+            movedCount++;
+          } else {
+            stillWaiting.push(p);
+          }
+        }
+        if (movedCount > 0) {
+          state.packedParcels = stillWaiting;
+          saveState();
+        }
+        return movedCount;
+      }
+
       // ---- Shop Manager Weekly Sales & Best Sellers PDF ----
       function downloadManagerWeeklyPdf(anyDateInWeek) {
         if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
@@ -1436,6 +1464,19 @@
 
         container.innerHTML = `
           <div class="space-y-5">
+            <!-- Quick-Jump Pills (Desktop & Mobile) -->
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <button type="button" data-jump="sec-dispatch-scanner" class="px-3.5 py-2 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-blue-800 text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-sm">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i> Scan Receipt
+              </button>
+              <button type="button" data-jump="sec-dispatch-report" class="px-3.5 py-2 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-blue-800 text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-sm">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Report (${dateReceipts.length})
+              </button>
+              <button type="button" data-jump="sec-dispatch-photos" class="px-3.5 py-2 rounded-xl grad-dispatch text-white text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-sm">
+                <i data-lucide="images" class="w-3.5 h-3.5"></i> Saved Photos & ZIP (${dateReceipts.filter(r => r.imageData).length})
+              </button>
+            </div>
+
             <!-- Stats Strip -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
@@ -1457,7 +1498,7 @@
             </div>
 
             <!-- Receipt Scanner + Manual Override Form -->
-            <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+            <section id="sec-dispatch-scanner" class="bg-white scroll-mt-20 rounded-2xl shadow-card border border-blue-100 overflow-hidden">
               <div class="px-5 py-3.5 bg-gradient-to-r from-blue-50 to-sky-50 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                   <div class="w-8 h-8 rounded-lg grad-dispatch text-white flex items-center justify-center">
@@ -1576,7 +1617,7 @@
             </section>
 
             <!-- Date-Organized Report & Exports -->
-            <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+            <section id="sec-dispatch-report" class="bg-white scroll-mt-20 rounded-2xl shadow-card border border-blue-100 overflow-hidden">
               <div class="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2.5">
                   <h2 class="text-base font-bold text-slate-900">Daily Dispatch Report</h2>
@@ -1641,7 +1682,7 @@
             </section>
 
             <!-- Saved Scanned Receipts Gallery & Tagged ZIP -->
-            <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+            <section id="sec-dispatch-photos" class="bg-white scroll-mt-20 rounded-2xl shadow-card border border-blue-100 overflow-hidden">
               <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -1650,7 +1691,7 @@
                   </h2>
                   <p class="text-xs text-slate-500">Each downloaded receipt is stamped with a Client Name & Destination tag ready to send to clients.</p>
                 </div>
-                <button type="button" id="btn-dl-receipts-zip" class="px-4 py-2 rounded-xl bg-gradient-to-r from-slate-900 to-blue-800 hover:brightness-110 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition">
+                <button type="button" id="btn-dl-receipts-zip" class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl bg-gradient-to-r from-slate-900 to-blue-800 hover:brightness-110 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition">
                   <i data-lucide="archive" class="w-4 h-4"></i> Download All Tagged (.zip)
                 </button>
               </div>
@@ -1680,6 +1721,13 @@
         `;
 
         // Wire Dispatch events
+        container.querySelectorAll('[data-jump]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = document.getElementById(btn.dataset.jump);
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        });
+
         const fileInput = document.getElementById('dispatch-file-input');
         fileInput.addEventListener('change', async (e) => {
           const file = e.target.files && e.target.files[0];
@@ -2554,16 +2602,25 @@
       }
 
       function renderManager(container) {
+        const autoMoved = syncDeliveredPackedParcels();
+        if (autoMoved > 0) {
+          showToast(`${autoMoved} delivered parcel(s) removed from active packed list.`, 'success');
+        }
         const log = getOrCreateShopLog(ui.managerDate);
         const dayPacked = state.packedParcels.filter(p => p.date === ui.managerDate);
+        const deliveredArchive = Array.isArray(state.deliveredParcels) ? state.deliveredParcels : [];
         const totalSold = state.categories.reduce((s, c) => s + Number(log.items[c.id]?.sold || 0), 0);
         const totalRem = state.categories.reduce((s, c) => s + Number(log.items[c.id]?.remaining || 0), 0);
         const totalPackedPcs = dayPacked.reduce((s, p) => s + Number(p.pieces || 0), 0);
 
         const q = ui.tiktokSearch.trim().toLowerCase();
-        const searchMatches = q
-          ? state.packedParcels.filter(p => p.tiktokName.toLowerCase().includes(q) || (p.clientName || '').toLowerCase().includes(q))
+        const activeMatches = q
+          ? state.packedParcels.filter(p => p.tiktokName.toLowerCase().includes(q) || (p.clientName || '').toLowerCase().includes(q)).map(p => ({ ...p, _isArchived: false }))
           : [];
+        const deliveredMatches = q
+          ? deliveredArchive.filter(p => p.tiktokName.toLowerCase().includes(q) || (p.clientName || '').toLowerCase().includes(q)).map(p => ({ ...p, _isArchived: true }))
+          : [];
+        const searchMatches = [...activeMatches, ...deliveredMatches];
         const searchTotalPcs = searchMatches.reduce((s, p) => s + Number(p.pieces || 0), 0);
 
         container.innerHTML = `
@@ -2583,7 +2640,7 @@
                   <button type="button" id="btn-mgr-report-menu" class="px-3.5 py-2 rounded-xl bg-white text-cyan-900 hover:bg-cyan-50 text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Report <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
                   </button>
-                  <div id="mgr-report-dropdown" class="${ui.managerMenuOpen ? '' : 'hidden'} absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 text-slate-800">
+                  <div id="mgr-report-dropdown" class="${ui.managerMenuOpen ? '' : 'hidden'} absolute left-0 sm:left-auto sm:right-0 mt-2 w-56 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 text-slate-800">
                     <button type="button" id="btn-mgr-pdf" class="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-cyan-50 flex items-center gap-2">
                       <i data-lucide="file-text" class="w-3.5 h-3.5 text-cyan-700"></i> Daily Closing PDF
                     </button>
@@ -2686,12 +2743,14 @@
                       ${searchMatches.length === 0
                         ? `<p class="p-3 text-center text-slate-400">No packed parcels match "${escapeHtml(ui.tiktokSearch)}"</p>`
                         : searchMatches.map(m => {
-                          const ds = lookupDeliveryStatus(m);
+                          const ds = m._isArchived
+                            ? { status: 'delivered', date: m.deliveredDate, detail: m.deliveredDetail }
+                            : lookupDeliveryStatus(m);
                           const badge = ds.status === 'delivered'
-                            ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Delivered ${escapeHtml(ds.date)}${ds.detail ? ' • ' + escapeHtml(ds.detail) : ''}</span>`
+                            ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Delivered on ${escapeHtml(ds.date)}${ds.detail ? ' • ' + escapeHtml(ds.detail) : ''} (Removed from active list)</span>`
                             : ds.status === 'failed'
                             ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">Not Delivered (${escapeHtml(ds.detail || 'Missed')})</span>`
-                            : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Not Yet Delivered</span>`;
+                            : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Pending Dispatch (In active list)</span>`;
                           return `
                           <div class="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
                             <div>
@@ -2762,6 +2821,30 @@
                     </table>
                   </div>
                 </div>
+
+                ${deliveredArchive.length > 0 ? `
+                  <details class="bg-white rounded-2xl shadow-card border border-emerald-200 overflow-hidden">
+                    <summary class="px-5 py-3 bg-emerald-50 cursor-pointer flex items-center justify-between text-xs font-bold text-emerald-800">
+                      <span>Delivered & Removed from Active List (${deliveredArchive.length})</span>
+                      <span class="text-[11px] font-semibold">Tap to view</span>
+                    </summary>
+                    <div class="divide-y divide-slate-100 text-xs">
+                      ${deliveredArchive.slice(0, 30).map(dp => `
+                        <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span class="font-bold text-slate-900">${escapeHtml(dp.tiktokName)}</span>
+                            <span class="text-slate-500 ml-1">${escapeHtml(dp.clientName || '')}</span>
+                            <span class="text-slate-400 ml-2">Packed: ${escapeHtml(dp.date)}</span>
+                          </div>
+                          <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Delivered ${escapeHtml(dp.deliveredDate)}${dp.deliveredDetail ? ' • ' + escapeHtml(dp.deliveredDetail) : ''}</span>
+                            <span class="font-bold text-slate-700">${dp.pieces} pcs</span>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </details>
+                ` : ''}
               </div>
             `}
           </div>
