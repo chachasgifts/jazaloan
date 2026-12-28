@@ -384,7 +384,7 @@
             { id: 'cat_sweater', name: 'Sweater dresses' },
             { id: 'cat_cotton', name: 'Cotton dresses / Bodycon' },
             { id: 'cat_2pcs', name: '2pcs sets' },
-            { id: 'cat_jumpsuit', name: 'Jumpsuits' },
+            { id: 'cat_jumpsuit', name: 'Jumpsuits', price: 250 },
             { id: 'cat_vimonos', name: 'Vimonos' }
           ],
           dispatchReceipts: [],
@@ -447,6 +447,11 @@
           if (!parsed || !Array.isArray(parsed.dispatchReceipts)) return getDefaultState();
           if (!Array.isArray(parsed.deliveredParcels)) parsed.deliveredParcels = [];
           if (!Array.isArray(parsed.dailySales)) parsed.dailySales = [];
+          if (Array.isArray(parsed.categories)) {
+            parsed.categories.forEach(c => {
+              if (typeof c.price === 'undefined') c.price = (c.id === 'cat_jumpsuit' || /jumpsuit/i.test(c.name)) ? 250 : 0;
+            });
+          }
           return parsed;
         } catch {
           return getDefaultState();
@@ -489,6 +494,54 @@
         card.innerHTML = html;
         root.classList.remove('hidden');
         if (window.lucide) lucide.createIcons();
+      }
+
+      function confirmActionModal({ title = 'Confirm Action', message = 'Are you sure?', confirmLabel = 'Yes, Confirm', danger = true, onConfirm }) {
+        openModal(`
+          <div class="p-6">
+            <div class="flex items-start gap-3 mb-4">
+              <div class="w-10 h-10 rounded-xl ${danger ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'} flex items-center justify-center shrink-0">
+                <i data-lucide="${danger ? 'alert-triangle' : 'help-circle'}" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="font-bold text-slate-900">${escapeHtml(title)}</h3>
+                <p class="text-xs text-slate-600 mt-1">${escapeHtml(message)}</p>
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-5">
+              <button type="button" id="cfm-cancel" class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">Cancel</button>
+              <button type="button" id="cfm-ok" class="px-4 py-2 rounded-xl ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'grad-btn-owner'} text-white text-xs font-bold">${escapeHtml(confirmLabel)}</button>
+            </div>
+          </div>
+        `, 'max-w-sm');
+        document.getElementById('cfm-cancel').addEventListener('click', closeModal);
+        document.getElementById('cfm-ok').addEventListener('click', () => {
+          closeModal();
+          if (typeof onConfirm === 'function') onConfirm();
+        });
+      }
+
+      // Parcel Storage Timeline Calculator (11d warning, 14d overdue, 30d+ KES 100/mo, 60d max)
+      function getParcelAgeInfo(dateStr) {
+        if (!dateStr) return { days: 0, tier: 'ok', label: '0d', badgeCls: 'bg-slate-100 text-slate-600', fee: 0, action: '' };
+        const d0 = new Date(dateStr + 'T00:00:00');
+        const d1 = new Date(TODAY + 'T00:00:00');
+        const days = Math.max(0, Math.floor((d1 - d0) / 86400000));
+        const months = days >= 30 ? Math.floor(days / 30) : 0;
+        const fee = months * 100;
+        if (days >= 60) {
+          return { days, tier: 'max', label: `${days}d • Max 2-Mo Limit!`, badgeCls: 'bg-rose-700 text-white', fee, action: 'Urgent: Exceeded 2-month store limit. Charge fee & clear.' };
+        }
+        if (days >= 30) {
+          return { days, tier: 'fee', label: `${days}d • Fee KES ${fee}`, badgeCls: 'bg-rose-100 text-rose-800 border border-rose-200', fee, action: `Charge KES ${fee} storage fee (100/month) & dispatch.` };
+        }
+        if (days >= 14) {
+          return { days, tier: 'overdue', label: `${days}d • Overdue`, badgeCls: 'bg-orange-100 text-orange-800 border border-orange-200', fee: 0, action: 'Overdue (14+ days). Follow up client immediately.' };
+        }
+        if (days >= 11) {
+          return { days, tier: 'warning', label: `${days}d • Warning`, badgeCls: 'bg-amber-100 text-amber-800 border border-amber-200', fee: 0, action: 'Due soon (11–14 days). Remind client to collect.' };
+        }
+        return { days, tier: 'ok', label: `${days}d in store`, badgeCls: 'bg-emerald-50 text-emerald-700', fee: 0, action: '' };
       }
 
       function closeModal() {
@@ -2109,10 +2162,19 @@
 
         container.querySelectorAll('[data-del-dr]').forEach(btn => {
           btn.addEventListener('click', () => {
-            state.dispatchReceipts = state.dispatchReceipts.filter(x => x.id !== btn.dataset.delDr);
-            saveState();
-            showToast('Receipt removed.', 'info');
-            renderActiveView();
+            const target = state.dispatchReceipts.find(x => x.id === btn.dataset.delDr);
+            const name = target ? (target.manualClient || target.clientName || 'this receipt') : 'this receipt';
+            confirmActionModal({
+              title: 'Delete Dispatch Receipt?',
+              message: `Are you sure you want to delete ${name}'s receipt? This cannot be undone.`,
+              confirmLabel: 'Yes, Delete',
+              onConfirm: () => {
+                state.dispatchReceipts = state.dispatchReceipts.filter(x => x.id !== btn.dataset.delDr);
+                saveState();
+                showToast('Receipt removed.', 'info');
+                renderActiveView();
+              }
+            });
           });
         });
       }
@@ -2282,7 +2344,12 @@
         const items = listObj ? listObj.items : [];
         const sentCount = items.filter(i => i.status === 'dispatched').length;
         const failedCount = items.filter(i => i.status === 'failed').length;
-        const carryCount = items.filter(i => i.carriedOver).length;
+        const overdueParcels = (state.packedParcels || [])
+          .map(p => ({ ...p, age: getParcelAgeInfo(p.date) }))
+          .filter(p => p.age.days >= 11)
+          .sort((a, b) => b.age.days - a.age.days);
+        const warning11to14 = overdueParcels.filter(p => p.age.days >= 11 && p.age.days <= 14);
+        const overdueCount = overdueParcels.length;
 
         container.innerHTML = `
           <div class="space-y-5">
@@ -2321,11 +2388,23 @@
                 <p class="text-[11px] font-semibold uppercase text-rose-700">Not Dispatched</p>
                 <p class="text-2xl font-extrabold text-rose-600 mt-0.5">${failedCount}</p>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-amber-100">
-                <p class="text-[11px] font-semibold uppercase text-amber-700">Priority Carry-Overs</p>
-                <p class="text-2xl font-extrabold text-amber-600 mt-0.5">${carryCount}</p>
-              </div>
+              <button type="button" data-otab="overdue" class="text-left bg-white rounded-2xl p-4 shadow-card border ${overdueCount > 0 ? 'border-amber-300 hover:border-amber-500' : 'border-slate-200'} transition cursor-pointer">
+                <p class="text-[11px] font-semibold uppercase text-amber-700">Overdue (11+ Days)</p>
+                <p class="text-2xl font-extrabold ${overdueCount > 0 ? 'text-rose-600' : 'text-slate-900'} mt-0.5">${overdueCount}</p>
+              </button>
             </div>
+
+            ${warning11to14.length > 0 || overdueCount > 0 ? `
+              <button type="button" data-otab="overdue" class="w-full text-left px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs flex flex-wrap items-center justify-between gap-2 transition">
+                <span class="font-bold text-amber-900 flex items-center gap-2">
+                  <i data-lucide="clock-alert" class="w-4 h-4 text-amber-600"></i>
+                  ${warning11to14.length > 0
+                    ? `${warning11to14.length} parcel(s) due in Day 11–14 window (${overdueCount} total 11+ days) — Action needed.`
+                    : `${overdueCount} overdue parcel(s) (14+ days in store) — Tap to review & charge fees.`}
+                </span>
+                <span class="font-bold text-blue-700 underline shrink-0">View Overdue Clients →</span>
+              </button>
+            ` : ''}
 
             <!-- Sub-Tabs -->
             <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -2338,12 +2417,20 @@
               <button type="button" data-otab="history" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'history' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
                 Previous Lists (${state.ownerLists.length})
               </button>
+              <button type="button" data-otab="overdue" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'overdue' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+                Overdue (${overdueCount})
+              </button>
+              <button type="button" data-otab="prices" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'prices' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+                Item Prices
+              </button>
             </div>
 
             <!-- Tab Content -->
             ${ui.ownerTab === 'list' ? renderOwnerListTab(listObj) : ''}
             ${ui.ownerTab === 'reconcile' ? renderOwnerReconcileTab(listObj) : ''}
             ${ui.ownerTab === 'history' ? renderOwnerHistoryTab() : ''}
+            ${ui.ownerTab === 'overdue' ? renderOwnerOverdueTab(overdueParcels) : ''}
+            ${ui.ownerTab === 'prices' ? renderOwnerPricesTab() : ''}
           </div>
         `;
 
@@ -2434,27 +2521,45 @@
               document.getElementById('eoi-close').addEventListener('click', closeModal);
               document.getElementById('eoi-form').addEventListener('submit', (e) => {
                 e.preventDefault();
-                item.clientName = document.getElementById('eoi-client').value.trim();
-                item.destination = document.getElementById('eoi-dest').value.trim();
-                item.phone = document.getElementById('eoi-phone').value.trim();
-                const pcsVal = document.getElementById('eoi-pieces').value;
-                item.pieces = pcsVal ? Number(pcsVal) : '';
-                item.priority = document.getElementById('eoi-priority').value;
-                item.status = document.getElementById('eoi-status').value;
-                item.failReason = document.getElementById('eoi-reason').value.trim();
-                saveState();
-                closeModal();
-                showToast('Parcel request updated!', 'success');
-                renderActiveView();
+                const nextVals = {
+                  clientName: document.getElementById('eoi-client').value.trim(),
+                  destination: document.getElementById('eoi-dest').value.trim(),
+                  phone: document.getElementById('eoi-phone').value.trim(),
+                  pieces: document.getElementById('eoi-pieces').value ? Number(document.getElementById('eoi-pieces').value) : '',
+                  priority: document.getElementById('eoi-priority').value,
+                  status: document.getElementById('eoi-status').value,
+                  failReason: document.getElementById('eoi-reason').value.trim()
+                };
+                confirmActionModal({
+                  title: 'Confirm Edit Details',
+                  message: `Save changes for ${nextVals.clientName} (${nextVals.destination})?`,
+                  confirmLabel: 'Yes, Save Edit',
+                  danger: false,
+                  onConfirm: () => {
+                    Object.assign(item, nextVals);
+                    saveState();
+                    showToast('Parcel request updated!', 'success');
+                    renderActiveView();
+                  }
+                });
               });
             });
           });
 
           container.querySelectorAll('[data-del-oi]').forEach(btn => {
             btn.addEventListener('click', () => {
-              listObj.items = listObj.items.filter(x => x.id !== btn.dataset.delOi);
-              saveState();
-              renderActiveView();
+              const target = listObj.items.find(x => x.id === btn.dataset.delOi);
+              confirmActionModal({
+                title: 'Delete Parcel Request?',
+                message: `Remove ${target ? target.clientName : 'this client'} from the delivery list?`,
+                confirmLabel: 'Yes, Delete',
+                onConfirm: () => {
+                  listObj.items = listObj.items.filter(x => x.id !== btn.dataset.delOi);
+                  saveState();
+                  showToast('Parcel request removed.', 'info');
+                  renderActiveView();
+                }
+              });
             });
           });
 
@@ -2515,6 +2620,30 @@
               if (item) { item.status = 'failed'; item.priority = 'urgent'; saveState(); renderActiveView(); }
             });
           });
+        }
+
+        if (ui.ownerTab === 'prices') {
+          const pf = document.getElementById('owner-prices-form');
+          if (pf) {
+            pf.addEventListener('submit', (e) => {
+              e.preventDefault();
+              confirmActionModal({
+                title: 'Update Official Item Prices?',
+                message: 'These prices will automatically apply to Shop Manager client sales.',
+                confirmLabel: 'Save Prices',
+                danger: false,
+                onConfirm: () => {
+                  pf.querySelectorAll('[data-price-cat]').forEach(inp => {
+                    const cat = state.categories.find(c => c.id === inp.dataset.priceCat);
+                    if (cat) cat.price = Math.max(0, Number(inp.value || 0));
+                  });
+                  saveState();
+                  showToast('Official item prices updated!', 'success');
+                  renderActiveView();
+                }
+              });
+            });
+          }
         }
 
         if (ui.ownerTab === 'history') {
@@ -2704,6 +2833,83 @@
         `;
       }
 
+      function renderOwnerOverdueTab(overdueParcels) {
+        const totalFees = overdueParcels.reduce((s, p) => s + Number(p.age.fee || 0), 0);
+        return `
+          <div class="bg-white rounded-2xl shadow-card border border-amber-200 overflow-hidden">
+            <div class="px-5 py-4 bg-gradient-to-r from-amber-50 to-rose-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm sm:text-base font-bold text-slate-900">Uncollected & Overdue Parcels (11+ Days in Store)</h3>
+                <p class="text-xs text-slate-600">Warning at 11d • Overdue at 14d • Storage fee <b>KES 100/month</b> from day 30 • Max limit 2 months (60d).</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-extrabold">Total Fees Due: KES ${totalFees.toLocaleString()}</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                    <th class="py-3 px-3 text-center w-10">#</th>
+                    <th class="py-3 px-3 text-left">Client / TikTok</th>
+                    <th class="py-3 px-3 text-center">Pieces</th>
+                    <th class="py-3 px-3 text-left">Packed Date</th>
+                    <th class="py-3 px-3 text-left">Timeline Status</th>
+                    <th class="py-3 px-3 text-right">Storage Fee</th>
+                    <th class="py-3 px-3 text-left">Recommended Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${overdueParcels.length === 0
+                    ? `<tr><td colspan="7" class="py-10 text-center text-slate-400">Great! No parcels have stayed 11+ days in the store.</td></tr>`
+                    : overdueParcels.map((p, i) => `
+                      <tr class="hover:bg-amber-50/40 transition">
+                        <td class="py-3 px-3 text-center font-bold text-slate-700">${i + 1}</td>
+                        <td class="py-3 px-3">
+                          <div class="font-bold text-slate-900">${escapeHtml(p.clientName || p.tiktokName)}</div>
+                          ${p.clientName && p.tiktokName ? `<div class="text-[11px] text-blue-700">${escapeHtml(p.tiktokName)}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-3 text-center font-semibold">${p.pieces}</td>
+                        <td class="py-3 px-3 text-xs text-slate-600">${escapeHtml(p.date)}</td>
+                        <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${p.age.badgeCls}">${escapeHtml(p.age.label)}</span></td>
+                        <td class="py-3 px-3 text-right font-extrabold ${p.age.fee > 0 ? 'text-rose-700' : 'text-slate-400'}">${p.age.fee > 0 ? 'KES ' + p.age.fee.toLocaleString() : '—'}</td>
+                        <td class="py-3 px-3 text-xs text-slate-700">${escapeHtml(p.age.action)}</td>
+                      </tr>
+                    `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderOwnerPricesTab() {
+        return `
+          <div class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+            <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-blue-900 text-white">
+              <h3 class="text-sm sm:text-base font-bold">Official Item Prices (Executive Director Only)</h3>
+              <p class="text-xs text-sky-200 mt-0.5">Set the unit selling price per item. The Shop Manager console uses these automatically when logging client sales.</p>
+            </div>
+            <form id="owner-prices-form" class="p-5 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${state.categories.map(c => `
+                  <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                    <label class="block text-xs font-bold text-slate-800 mb-1.5">${escapeHtml(c.name)}</label>
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-semibold text-slate-500">KES</span>
+                      <input type="number" min="0" data-price-cat="${c.id}" value="${Number(c.price || 0)}" class="input-clean font-bold" />
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="pt-2 flex justify-end">
+                <button type="submit" class="px-5 py-2.5 rounded-xl grad-btn-owner text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="save" class="w-4 h-4"></i> Save Official Prices
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
       function renderOwnerHistoryTab() {
         const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
         const hasWeekFilter = Boolean(ui.ownerWeekDate);
@@ -2843,6 +3049,12 @@
         const daySalesPcs = daySales.reduce((s, x) => s + Number(x.pieces || 0), 0);
         const daySalesAmt = daySales.reduce((s, x) => s + Number(x.amount || 0), 0);
         const daySalesDel = daySales.reduce((s, x) => s + Number(x.deliveryFee || 0), 0);
+        const bestSellerCat = state.categories
+          .map(c => ({ name: c.name, sold: Number(log.items[c.id]?.sold || 0) }))
+          .sort((a, b) => b.sold - a.sold)[0];
+        const bestSellerLabel = bestSellerCat && bestSellerCat.sold > 0 ? `${bestSellerCat.name} (${bestSellerCat.sold})` : '—';
+        const mgrOverdue = state.packedParcels.filter(p => getParcelAgeInfo(p.date).days >= 11);
+        const mgrTotalFees = mgrOverdue.reduce((s, p) => s + getParcelAgeInfo(p.date).fee, 0);
 
         const q = ui.tiktokSearch.trim().toLowerCase();
         const activeMatches = q
@@ -2886,25 +3098,65 @@
               </div>
             </div>
 
-            <!-- KPIs -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
-                <p class="text-[11px] font-semibold uppercase text-slate-500">Sold Today</p>
-                <p class="text-2xl font-extrabold text-cyan-700 mt-0.5">${totalSold} pcs</p>
+            <!-- Context-Aware KPIs per Tab -->
+            ${ui.managerTab === 'sales' ? `
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Total Pieces Sold</p>
+                  <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${daySalesPcs} pcs</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-emerald-100">
+                  <p class="text-[11px] font-semibold uppercase text-emerald-700">Total Sales Amount</p>
+                  <p class="text-xl sm:text-2xl font-extrabold text-emerald-600 mt-0.5">KES ${daySalesAmt.toLocaleString()}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
+                  <p class="text-[11px] font-semibold uppercase text-cyan-700">Total Delivery Fees</p>
+                  <p class="text-xl sm:text-2xl font-extrabold text-cyan-700 mt-0.5">KES ${daySalesDel.toLocaleString()}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-slate-200">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Grand Total</p>
+                  <p class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">KES ${(daySalesAmt + daySalesDel).toLocaleString()}</p>
+                </div>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
-                <p class="text-[11px] font-semibold uppercase text-slate-500">Stock Remaining</p>
-                <p class="text-2xl font-extrabold text-slate-900 mt-0.5">${totalRem} pcs</p>
+            ` : ui.managerTab === 'packed' ? `
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Parcels Packed</p>
+                  <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${dayPacked.length}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Packed Pieces</p>
+                  <p class="text-2xl font-extrabold text-sky-600 mt-0.5">${totalPackedPcs} pcs</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-amber-200">
+                  <p class="text-[11px] font-semibold uppercase text-amber-700">Overdue (11+ Days)</p>
+                  <p class="text-2xl font-extrabold ${mgrOverdue.length > 0 ? 'text-rose-600' : 'text-slate-900'} mt-0.5">${mgrOverdue.length}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-rose-100">
+                  <p class="text-[11px] font-semibold uppercase text-rose-700">Storage Fees Due</p>
+                  <p class="text-xl sm:text-2xl font-extrabold text-rose-600 mt-0.5">KES ${mgrTotalFees.toLocaleString()}</p>
+                </div>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[11px] font-semibold uppercase text-slate-500">Parcels Packed</p>
-                <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${dayPacked.length}</p>
+            ` : `
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Best Seller Today</p>
+                  <p class="text-sm sm:text-base font-extrabold text-cyan-700 mt-1 truncate">${escapeHtml(bestSellerLabel)}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Stock Remaining</p>
+                  <p class="text-2xl font-extrabold text-slate-900 mt-0.5">${totalRem} pcs</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Parcels Packed</p>
+                  <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${dayPacked.length}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Packed Pieces</p>
+                  <p class="text-2xl font-extrabold text-sky-600 mt-0.5">${totalPackedPcs} pcs</p>
+                </div>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[11px] font-semibold uppercase text-slate-500">Packed Pieces</p>
-                <p class="text-2xl font-extrabold text-sky-600 mt-0.5">${totalPackedPcs} pcs</p>
-              </div>
-            </div>
+            `}
 
             <!-- Sub-Tabs -->
             <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
@@ -2961,22 +3213,6 @@
               </div>
             ` : ui.managerTab === 'sales' ? `
               <div class="space-y-4">
-                <!-- Daily Sales Summary Strip -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                    <p class="text-[11px] font-semibold uppercase text-slate-500">Total Pieces Sold</p>
-                    <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${daySalesPcs} pcs</p>
-                  </div>
-                  <div class="bg-white rounded-2xl p-4 shadow-card border border-emerald-100">
-                    <p class="text-[11px] font-semibold uppercase text-emerald-700">Total Sales Amount</p>
-                    <p class="text-2xl font-extrabold text-emerald-600 mt-0.5">KES ${daySalesAmt.toLocaleString()}</p>
-                  </div>
-                  <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
-                    <p class="text-[11px] font-semibold uppercase text-cyan-700">Total Delivery Fees</p>
-                    <p class="text-2xl font-extrabold text-cyan-700 mt-0.5">KES ${daySalesDel.toLocaleString()}</p>
-                  </div>
-                </div>
-
                 <!-- Log Sale Form -->
                 <form id="mgr-sale-form" class="bg-white rounded-2xl p-5 shadow-card border border-cyan-100">
                   <h3 class="text-sm font-bold text-slate-900 mb-3">Log Client Sale (${escapeHtml(formatDisplayDate(ui.managerDate))})</h3>
@@ -2988,7 +3224,7 @@
                     <div>
                       <label class="block text-xs font-semibold text-slate-600 mb-1">Item Shopped *</label>
                       <select id="ms-item" class="input-clean" required>
-                        ${state.categories.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')}
+                        ${state.categories.map(c => `<option value="${escapeHtml(c.name)}" data-unit-price="${Number(c.price || 0)}">${escapeHtml(c.name)}${Number(c.price || 0) > 0 ? ' (KES ' + Number(c.price).toLocaleString() + ')' : ''}</option>`).join('')}
                       </select>
                     </div>
                     <div>
@@ -3131,25 +3367,32 @@
                           <th class="py-3 px-3 text-left">TikTok Name</th>
                           <th class="py-3 px-3 text-left">Client Name</th>
                           <th class="py-3 px-3 text-center">Pieces</th>
+                          <th class="py-3 px-3 text-left">Timeline / Status</th>
                           <th class="py-3 px-3 text-left">Notes</th>
-                          <th class="py-3 px-3 text-center w-12">Del</th>
+                          <th class="py-3 px-3 text-center w-24">Actions</th>
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-slate-100 text-sm">
                         ${dayPacked.length === 0
-                          ? `<tr><td colspan="6" class="py-8 text-center text-slate-400">No parcels packed yet on this date.</td></tr>`
-                          : dayPacked.map((p, i) => `
+                          ? `<tr><td colspan="7" class="py-8 text-center text-slate-400">No parcels packed yet on this date.</td></tr>`
+                          : dayPacked.map((p, i) => {
+                            const age = getParcelAgeInfo(p.date);
+                            return `
                             <tr class="hover:bg-cyan-50/40 transition">
                               <td class="py-3 px-3 text-center font-bold text-cyan-800">${i + 1}</td>
                               <td class="py-3 px-3 font-bold text-blue-700">${escapeHtml(p.tiktokName)}</td>
                               <td class="py-3 px-3 text-slate-800">${escapeHtml(p.clientName || '—')}</td>
                               <td class="py-3 px-3 text-center font-extrabold text-slate-900">${p.pieces}</td>
+                              <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${age.badgeCls}">${escapeHtml(age.label)}</span></td>
                               <td class="py-3 px-3 text-xs text-slate-600">${escapeHtml(p.notes || '—')}</td>
                               <td class="py-3 px-3 text-center">
-                                <button type="button" data-del-pp="${p.id}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                                <div class="inline-flex items-center gap-1">
+                                  <button type="button" data-edit-pp="${p.id}" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-100 transition" title="Edit parcel"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                                  <button type="button" data-del-pp="${p.id}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                                </div>
                               </td>
                             </tr>
-                          `).join('')}
+                          `; }).join('')}
                       </tbody>
                     </table>
                   </div>
@@ -3286,6 +3529,19 @@
             });
           });
         } else if (ui.managerTab === 'sales') {
+          const msItemEl = document.getElementById('ms-item');
+          const msPiecesEl = document.getElementById('ms-pieces');
+          const msAmtEl = document.getElementById('ms-amount');
+          const updateSaleAutoAmount = () => {
+            const opt = msItemEl.options[msItemEl.selectedIndex];
+            const unit = Number((opt && opt.dataset.unitPrice) || 0);
+            const qty = Math.max(1, Number(msPiecesEl.value || 1));
+            if (unit > 0) msAmtEl.value = String(unit * qty);
+          };
+          msItemEl.addEventListener('change', updateSaleAutoAmount);
+          msPiecesEl.addEventListener('input', updateSaleAutoAmount);
+          updateSaleAutoAmount();
+
           document.getElementById('mgr-sale-form').addEventListener('submit', (e) => {
             e.preventDefault();
             if (!Array.isArray(state.dailySales)) state.dailySales = [];
@@ -3301,9 +3557,18 @@
           });
           container.querySelectorAll('[data-del-ms]').forEach(btn => {
             btn.addEventListener('click', () => {
-              state.dailySales = (state.dailySales || []).filter(x => x.id !== btn.dataset.delMs);
-              saveState();
-              renderActiveView();
+              const target = (state.dailySales || []).find(x => x.id === btn.dataset.delMs);
+              confirmActionModal({
+                title: 'Delete Sale Record?',
+                message: `Delete sale for ${target ? target.clientName : 'this client'}?`,
+                confirmLabel: 'Yes, Delete',
+                onConfirm: () => {
+                  state.dailySales = (state.dailySales || []).filter(x => x.id !== btn.dataset.delMs);
+                  saveState();
+                  showToast('Sale record removed.', 'info');
+                  renderActiveView();
+                }
+              });
             });
           });
         } else {
@@ -3326,11 +3591,75 @@
             showToast(`Packed parcel for ${tt} logged!`, 'success');
             renderActiveView();
           });
+          container.querySelectorAll('[data-edit-pp]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const p = state.packedParcels.find(x => x.id === btn.dataset.editPp);
+              if (!p) return;
+              openModal(`
+                <div class="p-6">
+                  <div class="flex items-center justify-between mb-4">
+                    <h3 class="font-bold text-slate-900">Edit Packed Parcel</h3>
+                    <button type="button" id="epp-close" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+                  </div>
+                  <form id="epp-form" class="space-y-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">TikTok Name *</label>
+                      <input type="text" id="epp-tiktok" value="${escapeHtml(p.tiktokName)}" class="input-clean" required />
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Real Name</label>
+                        <input type="text" id="epp-client" value="${escapeHtml(p.clientName || '')}" class="input-clean" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Pieces *</label>
+                        <input type="number" min="1" id="epp-pieces" value="${p.pieces}" class="input-clean" required />
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Packed Date</label>
+                      <input type="date" id="epp-date" value="${escapeHtml(p.date)}" class="input-clean" required />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+                      <input type="text" id="epp-notes" value="${escapeHtml(p.notes || '')}" class="input-clean" />
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-xl grad-btn-manager text-white font-semibold text-sm">Save Parcel Changes</button>
+                  </form>
+                </div>
+              `, 'max-w-sm');
+              document.getElementById('epp-close').addEventListener('click', closeModal);
+              document.getElementById('epp-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                let tt = document.getElementById('epp-tiktok').value.trim();
+                if (tt && !tt.startsWith('@')) tt = '@' + tt;
+                p.tiktokName = tt;
+                p.clientName = document.getElementById('epp-client').value.trim();
+                p.pieces = Math.max(1, Number(document.getElementById('epp-pieces').value || 1));
+                p.date = document.getElementById('epp-date').value || p.date;
+                p.notes = document.getElementById('epp-notes').value.trim();
+                saveState();
+                closeModal();
+                showToast('Packed parcel updated!', 'success');
+                renderActiveView();
+              });
+            });
+          });
+
           container.querySelectorAll('[data-del-pp]').forEach(btn => {
             btn.addEventListener('click', () => {
-              state.packedParcels = state.packedParcels.filter(x => x.id !== btn.dataset.delPp);
-              saveState();
-              renderActiveView();
+              const target = state.packedParcels.find(x => x.id === btn.dataset.delPp);
+              confirmActionModal({
+                title: 'Delete Packed Parcel?',
+                message: `Delete packed parcel for ${target ? (target.tiktokName || target.clientName) : 'this client'}?`,
+                confirmLabel: 'Yes, Delete',
+                onConfirm: () => {
+                  state.packedParcels = state.packedParcels.filter(x => x.id !== btn.dataset.delPp);
+                  saveState();
+                  showToast('Packed parcel removed.', 'info');
+                  renderActiveView();
+                }
+              });
             });
           });
         }
@@ -3340,15 +3669,43 @@
       // CLIENT LEADERBOARD (LOYALTY TRACKER)
       // ================================================================
       function buildLeaderboard() {
+        // Build alias map linking @tiktok handles to known real names so the same client is NEVER counted under two entries!
+        const aliasToReal = new Map();
+        const allParcels = [...(state.packedParcels || []), ...(state.deliveredParcels || [])];
+        allParcels.forEach(p => {
+          const tt = String(p.tiktokName || '').trim().toLowerCase();
+          const rn = String(p.clientName || '').trim();
+          if (tt && rn) aliasToReal.set(tt, rn);
+        });
+
+        const canonicalKey = (rawName) => {
+          const trimmed = String(rawName || '').trim();
+          if (!trimmed) return { key: '', display: '' };
+          const lower = trimmed.toLowerCase();
+          const resolved = aliasToReal.get(lower) || trimmed;
+          return {
+            key: resolved.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9]/g, ''),
+            display: resolved
+          };
+        };
+
         const map = new Map();
-        const addRecord = (name, pieces, dateStr, source) => {
-          const clean = String(name || '').trim();
-          if (!clean) return;
-          const key = clean.toLowerCase();
+        const seenEventKeys = new Set();
+
+        const addRecord = (rawName, pieces, dateStr, source, dedupeKey) => {
+          const { key, display } = canonicalKey(rawName);
+          if (!key) return;
+          if (dedupeKey) {
+            const ek = `${key}|${dateStr}|${dedupeKey}`;
+            if (seenEventKeys.has(ek)) return;
+            seenEventKeys.add(ek);
+          }
           if (!map.has(key)) {
-            map.set(key, { name: clean, orders: 0, pieces: 0, lastDate: dateStr || '', sources: new Set() });
+            map.set(key, { name: display, orders: 0, pieces: 0, lastDate: dateStr || '', sources: new Set() });
           }
           const rec = map.get(key);
+          // Prefer real name (without @) as display name if found
+          if (rec.name.startsWith('@') && !display.startsWith('@')) rec.name = display;
           rec.orders += 1;
           rec.pieces += Number(pieces || 0);
           if (dateStr && (!rec.lastDate || dateStr > rec.lastDate)) rec.lastDate = dateStr;
@@ -3356,15 +3713,21 @@
         };
 
         state.ownerLists.forEach(l => l.items.forEach(i => {
-          if (!i.carriedOver) addRecord(i.clientName, i.pieces || 0, l.date, 'Director');
+          if (!i.carriedOver) addRecord(i.clientName, i.pieces || 0, l.date, 'Director', 'order');
         }));
-        state.packedParcels.forEach(p => {
-          addRecord(p.clientName || p.tiktokName, p.pieces || 0, p.date, 'Shop');
+        allParcels.forEach(p => {
+          // Use real name if available, otherwise fall back to TikTok name
+          const bestName = (p.clientName && p.clientName.trim()) ? p.clientName.trim() : p.tiktokName;
+          addRecord(bestName, p.pieces || 0, p.date, 'Shop', 'parcel');
+        });
+        (state.dailySales || []).forEach(s => {
+          addRecord(s.clientName, s.pieces || 0, s.date, 'Sales', 'sale');
         });
         (state.manualClients || []).forEach(mc => {
-          const key = mc.name.toLowerCase();
+          const { key, display } = canonicalKey(mc.name);
+          if (!key) return;
           if (!map.has(key)) {
-            map.set(key, { name: mc.name, orders: 0, pieces: 0, lastDate: mc.lastDate || '', sources: new Set() });
+            map.set(key, { name: display, orders: 0, pieces: 0, lastDate: mc.lastDate || '', sources: new Set() });
           }
           const rec = map.get(key);
           rec.orders += Number(mc.orders || 1);
