@@ -430,7 +430,10 @@
         clientSearch: '',
         ownerWeekDate: '',
         managerWeekDate: TODAY,
-        managerMenuOpen: false
+        managerMenuOpen: false,
+        saleDraftClient: '',
+        saleDraftDelivery: '0',
+        saleDraftItems: []
       };
 
       // Pick latest owner list on init
@@ -745,26 +748,48 @@
             showToast('Each role must have a unique PIN.', 'error');
             return;
           }
-          state.pins.dispatch = pDisp;
-          state.pins.owner = pOwn;
-          state.pins.manager = pMgr;
-          saveState();
-          updateLoginPinBadges();
-          closeModal();
-          showToast('PIN settings saved!', 'success');
+          confirmActionModal({
+            title: 'Save PIN Settings?',
+            message: 'Confirm updating your unique access PINs for Dispatch, Executive Director, and Shop Manager.',
+            confirmLabel: 'Yes, Save PINs',
+            danger: false,
+            onConfirm: () => {
+              state.pins.dispatch = pDisp;
+              state.pins.owner = pOwn;
+              state.pins.manager = pMgr;
+              saveState();
+              updateLoginPinBadges();
+              showToast('PIN settings saved!', 'success');
+            }
+          });
         });
         document.getElementById('btn-export-all').addEventListener('click', () => {
-          downloadJsonFile(state, `LukuDesigns_FullBackup_${TODAY}.json`);
-          showToast('Backup exported!', 'success');
+          confirmActionModal({
+            title: 'Export Full Backup?',
+            message: 'Download a JSON backup of all Luku Designs records on this device?',
+            confirmLabel: 'Yes, Export JSON',
+            danger: false,
+            onConfirm: () => {
+              downloadJsonFile(state, `LukuDesigns_FullBackup_${TODAY}.json`);
+              showToast('Backup exported!', 'success');
+            }
+          });
         });
         document.getElementById('btn-reset-demo').addEventListener('click', () => {
-          state = getDefaultState();
-          saveState();
-          ui.ownerListId = state.ownerLists.length > 0 ? state.ownerLists[state.ownerLists.length - 1].id : null;
-          updateLoginPinBadges();
-          closeModal();
-          if (ui.activeRole) renderActiveView();
-          showToast('All data cleared. Starting fresh!', 'info');
+          confirmActionModal({
+            title: 'Clear ALL Device Data?',
+            message: 'This will permanently erase all receipts, delivery lists, stock logs, packed parcels, sales, and reset PINs to defaults. Are you sure?',
+            confirmLabel: 'Yes, Clear Everything',
+            danger: true,
+            onConfirm: () => {
+              state = getDefaultState();
+              saveState();
+              ui.ownerListId = state.ownerLists.length > 0 ? state.ownerLists[state.ownerLists.length - 1].id : null;
+              updateLoginPinBadges();
+              if (ui.activeRole) renderActiveView();
+              showToast('All data cleared. Starting fresh!', 'info');
+            }
+          });
         });
       }
 
@@ -1399,24 +1424,24 @@
               ...daySales.map((s, i) => [
                 i + 1,
                 s.clientName,
-                s.itemName || '—',
                 String(s.pieces || 0),
                 `KES ${Number(s.amount || 0).toLocaleString()}`,
-                `KES ${Number(s.deliveryFee || 0).toLocaleString()}`
+                `KES ${Number(s.deliveryFee || 0).toLocaleString()}`,
+                `KES ${(Number(s.amount || 0) + Number(s.deliveryFee || 0)).toLocaleString()}`
               ]),
-              ['', 'TOTALS', `${daySales.length} sale(s)`, String(sTotalPcs), `KES ${sTotalAmt.toLocaleString()}`, `KES ${sTotalDel.toLocaleString()}`]
+              ['', 'TOTALS', String(sTotalPcs), `KES ${sTotalAmt.toLocaleString()}`, `KES ${sTotalDel.toLocaleString()}`, `KES ${(sTotalAmt + sTotalDel).toLocaleString()}`]
             ]
-          : [['—', 'No client sales logged for this date', '—', '0', 'KES 0', 'KES 0']];
+          : [['—', 'No client sales logged for this date', '0', 'KES 0', 'KES 0', 'KES 0']];
 
         doc.autoTable({
           startY: salesY + 4,
-          head: [['#', 'Client Name', 'Item Shopped', 'Pieces', 'Amount Paid', 'Delivery Fee']],
+          head: [['#', 'Client Name', 'Pieces', 'Amount Paid', 'Delivery Fee', 'Total']],
           body: salesRows,
           theme: 'grid',
           headStyles: { fillColor: [29, 78, 216], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
           bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.3 },
           alternateRowStyles: { fillColor: [240, 246, 255] },
-          columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 3: { cellWidth: 14, halign: 'center' } }
+          columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 2: { cellWidth: 16, halign: 'center' } }
         });
 
         addPdfFooter(doc);
@@ -1603,6 +1628,55 @@
           saveState();
         }
         return movedCount;
+      }
+
+      // ---- Shop Manager Standalone Client Sales Report PDF ----
+      function downloadClientSalesPdf(dateStr) {
+        if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
+        const daySales = (state.dailySales || []).filter(s => s.date === dateStr);
+        const sTotalPcs = daySales.reduce((a, b) => a + Number(b.pieces || 0), 0);
+        const sTotalAmt = daySales.reduce((a, b) => a + Number(b.amount || 0), 0);
+        const sTotalDel = daySales.reduce((a, b) => a + Number(b.deliveryFee || 0), 0);
+
+        const doc = createBrandedPdfDoc(
+          'Shop Manager — Daily Client Sales Report',
+          formatDisplayDate(dateStr),
+          `REF: LD-SLS-${dateStr.replace(/-/g, '')}`
+        );
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.text(`Total Pieces: ${sTotalPcs}   |   Sales Amount: KES ${sTotalAmt.toLocaleString()}   |   Delivery Fees: KES ${sTotalDel.toLocaleString()}   |   Grand Total: KES ${(sTotalAmt + sTotalDel).toLocaleString()}`, 14, 38);
+
+        const rows = daySales.length
+          ? [
+              ...daySales.map((s, i) => [
+                i + 1,
+                s.clientName,
+                String(s.pieces || 0),
+                `KES ${Number(s.amount || 0).toLocaleString()}`,
+                `KES ${Number(s.deliveryFee || 0).toLocaleString()}`,
+                `KES ${(Number(s.amount || 0) + Number(s.deliveryFee || 0)).toLocaleString()}`
+              ]),
+              ['', 'TOTALS', String(sTotalPcs), `KES ${sTotalAmt.toLocaleString()}`, `KES ${sTotalDel.toLocaleString()}`, `KES ${(sTotalAmt + sTotalDel).toLocaleString()}`]
+            ]
+          : [['—', 'No client sales logged for this date', '0', 'KES 0', 'KES 0', 'KES 0']];
+
+        doc.autoTable({
+          startY: 44,
+          head: [['#', 'Client Name', 'Pieces', 'Amount Paid', 'Delivery Fee', 'Total Collected']],
+          body: rows,
+          theme: 'grid',
+          headStyles: { fillColor: [3, 105, 161], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.6 },
+          alternateRowStyles: { fillColor: [240, 249, 255] },
+          columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 2: { cellWidth: 18, halign: 'center' } }
+        });
+
+        addPdfFooter(doc);
+        doc.save(`LukuDesigns_ClientSales_${dateStr}.pdf`);
+        showToast('Client sales report PDF downloaded!', 'success');
       }
 
       // ---- Shop Manager Weekly Sales & Best Sellers PDF ----
@@ -3087,6 +3161,9 @@
                     <button type="button" id="btn-mgr-pdf" class="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-cyan-50 flex items-center gap-2">
                       <i data-lucide="file-text" class="w-3.5 h-3.5 text-cyan-700"></i> Daily Closing PDF
                     </button>
+                    <button type="button" id="btn-mgr-client-sales-pdf" class="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-emerald-50 flex items-center gap-2">
+                      <i data-lucide="receipt" class="w-3.5 h-3.5 text-emerald-700"></i> Client Sales Report PDF
+                    </button>
                     <button type="button" id="btn-mgr-weekly-pdf" class="w-full text-left px-3.5 py-2 text-xs font-semibold hover:bg-blue-50 flex items-center gap-2">
                       <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-blue-700"></i> Weekly Sales & Best Sellers
                     </button>
@@ -3213,45 +3290,83 @@
               </div>
             ` : ui.managerTab === 'sales' ? `
               <div class="space-y-4">
-                <!-- Log Sale Form -->
-                <form id="mgr-sale-form" class="bg-white rounded-2xl p-5 shadow-card border border-cyan-100">
-                  <h3 class="text-sm font-bold text-slate-900 mb-3">Log Client Sale (${escapeHtml(formatDisplayDate(ui.managerDate))})</h3>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <!-- Log Multi-Item Client Sale Form -->
+                <form id="mgr-sale-form" class="bg-white rounded-2xl p-5 shadow-card border border-cyan-100 space-y-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 class="text-sm font-bold text-slate-900">Log Client Sale (${escapeHtml(formatDisplayDate(ui.managerDate))})</h3>
+                      <p class="text-[11px] text-slate-500">Add all items this client bought today in one entry, then save.</p>
+                    </div>
+                    <button type="button" id="btn-add-sale-line" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold flex items-center gap-1 transition">
+                      <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Another Item
+                    </button>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-600 mb-1">Client Name *</label>
-                      <input type="text" id="ms-client" class="input-clean" placeholder="e.g. Rita" required />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-600 mb-1">Item Shopped *</label>
-                      <select id="ms-item" class="input-clean" required>
-                        ${state.categories.map(c => `<option value="${escapeHtml(c.name)}" data-unit-price="${Number(c.price || 0)}">${escapeHtml(c.name)}${Number(c.price || 0) > 0 ? ' (KES ' + Number(c.price).toLocaleString() + ')' : ''}</option>`).join('')}
-                      </select>
-                    </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-600 mb-1">Pieces *</label>
-                      <input type="number" id="ms-pieces" min="1" value="1" class="input-clean" required />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-600 mb-1">Amount Paid (KES) *</label>
-                      <input type="number" id="ms-amount" min="0" class="input-clean" placeholder="e.g. 2500" required />
+                      <input type="text" id="ms-client" value="${escapeHtml(ui.saleDraftClient || '')}" class="input-clean" placeholder="e.g. Rita" required />
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-600 mb-1">Delivery Fee (KES)</label>
-                      <input type="number" id="ms-delivery" min="0" value="0" class="input-clean" placeholder="e.g. 300" />
+                      <input type="number" id="ms-delivery" min="0" value="${escapeHtml(ui.saleDraftDelivery ?? '0')}" class="input-clean" placeholder="e.g. 300" />
                     </div>
                   </div>
-                  <div class="mt-3 flex justify-end">
-                    <button type="submit" class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl grad-btn-manager text-white text-xs font-bold flex items-center gap-1.5">
-                      <i data-lucide="plus-circle" class="w-4 h-4"></i> Add Sale Record
-                    </button>
+
+                  <!-- Dynamic Item Lines -->
+                  <div class="space-y-2">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Items Shopped in This Sale</p>
+                    <div id="sale-lines-wrap" class="space-y-2">
+                      ${(ui.saleDraftItems.length ? ui.saleDraftItems : [{ itemName: state.categories[0]?.name || '', pieces: 1 }]).map((ln, idx, arr) => {
+                        const catObj = state.categories.find(c => c.name === ln.itemName) || state.categories[0];
+                        const unit = Number((catObj && catObj.price) || 0);
+                        const sub = unit * Math.max(1, Number(ln.pieces || 1));
+                        return `
+                          <div class="grid grid-cols-12 gap-2 items-center bg-slate-50/80 border border-slate-200 rounded-xl p-2.5">
+                            <div class="col-span-7 sm:col-span-6">
+                              <select data-line-item="${idx}" class="input-clean !py-2 text-xs font-semibold">
+                                ${state.categories.map(c => `<option value="${escapeHtml(c.name)}" data-unit-price="${Number(c.price || 0)}" ${c.name === ln.itemName ? 'selected' : ''}>${escapeHtml(c.name)}${Number(c.price || 0) > 0 ? ' (KES ' + Number(c.price).toLocaleString() + ')' : ''}</option>`).join('')}
+                              </select>
+                            </div>
+                            <div class="col-span-3 sm:col-span-2">
+                              <input type="number" min="1" data-line-qty="${idx}" value="${Math.max(1, Number(ln.pieces || 1))}" class="input-clean !py-2 text-xs font-bold text-center" placeholder="Qty" />
+                            </div>
+                            <div class="hidden sm:block sm:col-span-3 text-right text-xs font-bold text-emerald-700">
+                              ${unit > 0 ? 'KES ' + sub.toLocaleString() : '—'}
+                            </div>
+                            <div class="col-span-2 sm:col-span-1 text-right">
+                              ${arr.length > 1 ? `<button type="button" data-del-line="${idx}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-100" title="Remove item"><i data-lucide="x" class="w-4 h-4"></i></button>` : ''}
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 items-end">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">Total Amount Paid (KES) *</label>
+                      <input type="number" id="ms-amount" min="0" class="input-clean font-extrabold text-emerald-700" placeholder="Auto-summed from items" required />
+                      <p id="ms-pieces-hint" class="text-[11px] font-semibold text-blue-700 mt-1">Combined pieces: 1 pc</p>
+                    </div>
+                    <div class="flex justify-end">
+                      <button type="submit" class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl grad-btn-manager text-white text-xs font-bold flex items-center gap-1.5">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i> Add Sale Record
+                      </button>
+                    </div>
                   </div>
                 </form>
 
-                <!-- Daily Sales Table -->
+                <!-- Daily Sales Table (Clean: Combined Pieces, no Item Shopped column) -->
                 <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
                   <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
                     <span>Sales by Client — ${escapeHtml(formatDisplayDate(ui.managerDate))}</span>
-                    <span class="text-blue-700">Grand Total Collected: KES ${(daySalesAmt + daySalesDel).toLocaleString()}</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-blue-700">Grand Total: KES ${(daySalesAmt + daySalesDel).toLocaleString()}</span>
+                      <button type="button" id="btn-dl-client-sales-inline" class="px-3 py-1.5 rounded-lg grad-btn-manager text-white text-xs font-bold flex items-center gap-1">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF
+                      </button>
+                    </div>
                   </div>
                   <div class="table-wrap">
                     <table>
@@ -3259,7 +3374,6 @@
                         <tr class="bg-gradient-to-r from-cyan-800 to-blue-700 text-white text-xs uppercase tracking-wider">
                           <th class="py-3 px-3 text-center w-10">#</th>
                           <th class="py-3 px-3 text-left">Client Name</th>
-                          <th class="py-3 px-3 text-left">Item Shopped</th>
                           <th class="py-3 px-3 text-center">Pieces</th>
                           <th class="py-3 px-3 text-right">Amount (KES)</th>
                           <th class="py-3 px-3 text-right">Delivery Fee</th>
@@ -3268,13 +3382,12 @@
                       </thead>
                       <tbody class="divide-y divide-slate-100 text-sm">
                         ${daySales.length === 0
-                          ? `<tr><td colspan="7" class="py-8 text-center text-slate-400">No client sales logged for this date yet.</td></tr>`
+                          ? `<tr><td colspan="6" class="py-8 text-center text-slate-400">No client sales logged for this date yet.</td></tr>`
                           : daySales.map((s, idx) => `
                             <tr class="hover:bg-cyan-50/40 transition">
                               <td class="py-3 px-3 text-center font-bold text-cyan-800">${idx + 1}</td>
                               <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(s.clientName)}</td>
-                              <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold">${escapeHtml(s.itemName)}</span></td>
-                              <td class="py-3 px-3 text-center font-bold text-slate-800">${s.pieces}</td>
+                              <td class="py-3 px-3 text-center font-extrabold text-blue-800">${s.pieces}</td>
                               <td class="py-3 px-3 text-right font-semibold text-emerald-700">KES ${Number(s.amount || 0).toLocaleString()}</td>
                               <td class="py-3 px-3 text-right font-semibold text-cyan-700">KES ${Number(s.deliveryFee || 0).toLocaleString()}</td>
                               <td class="py-3 px-3 text-center">
@@ -3284,8 +3397,7 @@
                           `).join('')}
                         <tr class="bg-slate-50 font-extrabold text-slate-900">
                           <td class="py-3 px-3"></td>
-                          <td class="py-3 px-3">TOTALS</td>
-                          <td class="py-3 px-3 text-xs text-slate-500">${daySales.length} sale(s)</td>
+                          <td class="py-3 px-3">TOTALS (${daySales.length})</td>
                           <td class="py-3 px-3 text-center text-blue-800">${daySalesPcs}</td>
                           <td class="py-3 px-3 text-right text-emerald-700">KES ${daySalesAmt.toLocaleString()}</td>
                           <td class="py-3 px-3 text-right text-cyan-800">KES ${daySalesDel.toLocaleString()}</td>
@@ -3436,6 +3548,8 @@
           const dd = document.getElementById('mgr-report-dropdown');
           if (dd) dd.classList.toggle('hidden', !ui.managerMenuOpen);
         });
+        const csPdfDd = document.getElementById('btn-mgr-client-sales-pdf');
+        if (csPdfDd) csPdfDd.addEventListener('click', () => { ui.managerMenuOpen = false; downloadClientSalesPdf(ui.managerDate); });
         document.getElementById('btn-mgr-pdf').addEventListener('click', () => {
           ui.managerMenuOpen = false;
           downloadManagerPdf(ui.managerDate);
@@ -3529,31 +3643,106 @@
             });
           });
         } else if (ui.managerTab === 'sales') {
-          const msItemEl = document.getElementById('ms-item');
-          const msPiecesEl = document.getElementById('ms-pieces');
+          if (!ui.saleDraftItems.length) {
+            ui.saleDraftItems = [{ itemName: state.categories[0]?.name || '', pieces: 1 }];
+          }
+          const msClientEl = document.getElementById('ms-client');
+          const msDelEl = document.getElementById('ms-delivery');
           const msAmtEl = document.getElementById('ms-amount');
-          const updateSaleAutoAmount = () => {
-            const opt = msItemEl.options[msItemEl.selectedIndex];
-            const unit = Number((opt && opt.dataset.unitPrice) || 0);
-            const qty = Math.max(1, Number(msPiecesEl.value || 1));
-            if (unit > 0) msAmtEl.value = String(unit * qty);
+          const msHintEl = document.getElementById('ms-pieces-hint');
+
+          const recalcDraftSale = () => {
+            let totalPcs = 0;
+            let totalAmt = 0;
+            let anyPriced = false;
+            ui.saleDraftItems.forEach(ln => {
+              const qty = Math.max(1, Number(ln.pieces || 1));
+              totalPcs += qty;
+              const cat = state.categories.find(c => c.name === ln.itemName);
+              const unit = Number((cat && cat.price) || 0);
+              if (unit > 0) {
+                anyPriced = true;
+                totalAmt += unit * qty;
+              }
+            });
+            if (msHintEl) msHintEl.textContent = `Combined pieces: ${totalPcs} pc${totalPcs === 1 ? '' : 's'} across ${ui.saleDraftItems.length} item${ui.saleDraftItems.length === 1 ? '' : 's'}`;
+            if (anyPriced && msAmtEl) msAmtEl.value = String(totalAmt);
           };
-          msItemEl.addEventListener('change', updateSaleAutoAmount);
-          msPiecesEl.addEventListener('input', updateSaleAutoAmount);
-          updateSaleAutoAmount();
+
+          msClientEl.addEventListener('input', () => { ui.saleDraftClient = msClientEl.value; });
+          msDelEl.addEventListener('input', () => { ui.saleDraftDelivery = msDelEl.value; });
+
+          container.querySelectorAll('[data-line-item]').forEach(sel => {
+            sel.addEventListener('change', () => {
+              const idx = Number(sel.dataset.lineItem);
+              if (ui.saleDraftItems[idx]) ui.saleDraftItems[idx].itemName = sel.value;
+              ui.saleDraftClient = msClientEl.value;
+              ui.saleDraftDelivery = msDelEl.value;
+              renderActiveView();
+            });
+          });
+          container.querySelectorAll('[data-line-qty]').forEach(inp => {
+            inp.addEventListener('input', () => {
+              const idx = Number(inp.dataset.lineQty);
+              if (ui.saleDraftItems[idx]) ui.saleDraftItems[idx].pieces = Math.max(1, Number(inp.value || 1));
+              recalcDraftSale();
+            });
+          });
+          container.querySelectorAll('[data-del-line]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const idx = Number(btn.dataset.delLine);
+              ui.saleDraftClient = msClientEl.value;
+              ui.saleDraftDelivery = msDelEl.value;
+              ui.saleDraftItems.splice(idx, 1);
+              if (!ui.saleDraftItems.length) ui.saleDraftItems = [{ itemName: state.categories[0]?.name || '', pieces: 1 }];
+              renderActiveView();
+            });
+          });
+          document.getElementById('btn-add-sale-line').addEventListener('click', () => {
+            ui.saleDraftClient = msClientEl.value;
+            ui.saleDraftDelivery = msDelEl.value;
+            ui.saleDraftItems.push({ itemName: state.categories[0]?.name || '', pieces: 1 });
+            renderActiveView();
+          });
+
+          const inlinePdfBtn = document.getElementById('btn-dl-client-sales-inline');
+          if (inlinePdfBtn) inlinePdfBtn.addEventListener('click', () => downloadClientSalesPdf(ui.managerDate));
+
+          recalcDraftSale();
 
           document.getElementById('mgr-sale-form').addEventListener('submit', (e) => {
             e.preventDefault();
-            if (!Array.isArray(state.dailySales)) state.dailySales = [];
-            const clientName = document.getElementById('ms-client').value.trim();
-            const itemName = document.getElementById('ms-item').value;
-            const pieces = Math.max(1, Number(document.getElementById('ms-pieces').value || 1));
-            const amount = Math.max(0, Number(document.getElementById('ms-amount').value || 0));
-            const deliveryFee = Math.max(0, Number(document.getElementById('ms-delivery').value || 0));
-            state.dailySales.push({ id: uid('ds'), date: ui.managerDate, clientName, itemName, pieces, amount, deliveryFee });
-            saveState();
-            showToast(`Sale for ${clientName} logged!`, 'success');
-            renderActiveView();
+            const clientName = msClientEl.value.trim();
+            const deliveryFee = Math.max(0, Number(msDelEl.value || 0));
+            const amount = Math.max(0, Number(msAmtEl.value || 0));
+            const totalPieces = ui.saleDraftItems.reduce((s, ln) => s + Math.max(1, Number(ln.pieces || 1)), 0);
+            const itemsSummary = ui.saleDraftItems.map(ln => `${Math.max(1, Number(ln.pieces || 1))}x ${ln.itemName}`).join(', ');
+
+            confirmActionModal({
+              title: 'Confirm All Sale Details?',
+              message: `Please confirm you entered everything correctly for ${clientName}: ${totalPieces} piece(s) (${itemsSummary}), Amount KES ${amount.toLocaleString()}, Delivery KES ${deliveryFee.toLocaleString()}.`,
+              confirmLabel: 'Yes, Add Sale Record',
+              danger: false,
+              onConfirm: () => {
+                if (!Array.isArray(state.dailySales)) state.dailySales = [];
+                state.dailySales.push({
+                  id: uid('ds'),
+                  date: ui.managerDate,
+                  clientName,
+                  items: ui.saleDraftItems.map(ln => ({ itemName: ln.itemName, pieces: Math.max(1, Number(ln.pieces || 1)) })),
+                  itemName: itemsSummary,
+                  pieces: totalPieces,
+                  amount,
+                  deliveryFee
+                });
+                ui.saleDraftClient = '';
+                ui.saleDraftDelivery = '0';
+                ui.saleDraftItems = [{ itemName: state.categories[0]?.name || '', pieces: 1 }];
+                saveState();
+                showToast(`Sale for ${clientName} (${totalPieces} pcs) saved!`, 'success');
+                renderActiveView();
+              }
+            });
           });
           container.querySelectorAll('[data-del-ms]').forEach(btn => {
             btn.addEventListener('click', () => {
