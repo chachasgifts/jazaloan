@@ -232,6 +232,9 @@
       </div>
 
     </main>
+    <footer class="py-5 px-4 text-center text-xs font-medium text-slate-500">
+      &copy; 2027 <span class="font-bold text-slate-700">Luku Designs</span>. All rights reserved.
+    </footer>
   </div>
 
   <!-- MAIN APP SHELL -->
@@ -2475,7 +2478,8 @@
               </div>
             </div>
 
-            <!-- KPIs -->
+            <!-- KPIs (Hidden on Expenses & Bills tab for a clean financial view) -->
+            ${ui.ownerTab !== 'expenses' ? `
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div class="bg-white rounded-2xl p-4 shadow-card border border-slate-200">
                 <p class="text-[11px] font-semibold uppercase text-slate-500">Expected Parcels</p>
@@ -2494,6 +2498,7 @@
                 <p class="text-2xl font-extrabold ${overdueCount > 0 ? 'text-rose-600' : 'text-slate-900'} mt-0.5">${overdueCount}</p>
               </button>
             </div>
+            ` : ''}
 
             ${warning11to14.length > 0 || overdueCount > 0 ? `
               <button type="button" data-otab="overdue" class="w-full text-left px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs flex flex-wrap items-center justify-between gap-2 transition">
@@ -3302,6 +3307,15 @@
           .map(c => ({ name: c.name, sold: Number(log.items[c.id]?.sold || 0) }))
           .sort((a, b) => b.sold - a.sold)[0];
         const bestSellerLabel = bestSellerCat && bestSellerCat.sold > 0 ? `${bestSellerCat.name} (${bestSellerCat.sold})` : '—';
+        const catMetrics = state.categories.map(c => ({
+          name: c.name,
+          sold: Number(log.items[c.id]?.sold || 0),
+          rem: Number(log.items[c.id]?.remaining || 0)
+        }));
+        const lowStockCats = catMetrics.filter(c => c.rem < 20);
+        const lowStockLabel = lowStockCats.length > 0 ? lowStockCats.map(c => c.name.split(' ')[0]).slice(0, 3).join(', ') + (lowStockCats.length > 3 ? ` +${lowStockCats.length - 3}` : '') : 'All stocked';
+        const slowMovers = [...catMetrics].filter(c => c.rem > 0).sort((a, b) => (a.sold - b.sold) || (b.rem - a.rem));
+        const slowMoverLabel = slowMovers.length > 0 ? `${slowMovers[0].name} (${slowMovers[0].sold} sold)` : '—';
         const allActivePackedCount = state.packedParcels.length;
         const allActivePackedPieces = state.packedParcels.reduce((s, p) => s + Number(p.pieces || 0), 0);
         const mgrOverdue = state.packedParcels.filter(p => getParcelAgeInfo(p.date).days >= 11);
@@ -3415,20 +3429,21 @@
             ` : `
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
-                  <p class="text-[11px] font-semibold uppercase text-slate-500">Best Seller Today</p>
-                  <p class="text-sm sm:text-base font-extrabold text-cyan-700 mt-1 truncate">${escapeHtml(bestSellerLabel)}</p>
-                </div>
-                <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
-                  <p class="text-[11px] font-semibold uppercase text-slate-500">Stock Remaining</p>
+                  <p class="text-[11px] font-semibold uppercase text-slate-500">Remaining Stock Total</p>
                   <p class="text-2xl font-extrabold text-slate-900 mt-0.5">${totalRem} pcs</p>
                 </div>
-                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                  <p class="text-[11px] font-semibold uppercase text-slate-500">Parcels Packed</p>
-                  <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${dayPacked.length}</p>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-emerald-100">
+                  <p class="text-[11px] font-semibold uppercase text-emerald-700">Best Seller Today</p>
+                  <p class="text-sm sm:text-base font-extrabold text-emerald-700 mt-1 truncate">${escapeHtml(bestSellerLabel)}</p>
                 </div>
-                <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                  <p class="text-[11px] font-semibold uppercase text-slate-500">Packed Pieces</p>
-                  <p class="text-2xl font-extrabold text-sky-600 mt-0.5">${totalPackedPcs} pcs</p>
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-amber-100">
+                  <p class="text-[11px] font-semibold uppercase text-amber-700">Slow Mover</p>
+                  <p class="text-sm sm:text-base font-extrabold text-amber-700 mt-1 truncate">${escapeHtml(slowMoverLabel)}</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-card border ${lowStockCats.length > 0 ? 'border-rose-200' : 'border-blue-100'}">
+                  <p class="text-[11px] font-semibold uppercase ${lowStockCats.length > 0 ? 'text-rose-700' : 'text-blue-700'}">Needs Restock (&lt; 20 pcs)</p>
+                  <p class="text-lg font-extrabold ${lowStockCats.length > 0 ? 'text-rose-600' : 'text-emerald-700'} mt-0.5">${lowStockCats.length}</p>
+                  <p class="text-[10px] text-slate-500 truncate">${escapeHtml(lowStockLabel)}</p>
                 </div>
               </div>
             `}
