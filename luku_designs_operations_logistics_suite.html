@@ -394,6 +394,7 @@
           deliveredParcels: [],
           dailySales: [],
           confirmedMeta: {},
+          expenses: [],
           manualClients: []
         };
       }
@@ -457,6 +458,7 @@
           if (!Array.isArray(parsed.deliveredParcels)) parsed.deliveredParcels = [];
           if (!Array.isArray(parsed.dailySales)) parsed.dailySales = [];
           if (!parsed.confirmedMeta || typeof parsed.confirmedMeta !== 'object') parsed.confirmedMeta = {};
+          if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
           if (Array.isArray(parsed.categories)) {
             parsed.categories.forEach(c => {
               if (typeof c.price === 'undefined') c.price = (c.id === 'cat_jumpsuit' || /jumpsuit/i.test(c.name)) ? 250 : 0;
@@ -2522,6 +2524,9 @@
               <button type="button" data-otab="prices" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'prices' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
                 Item Prices
               </button>
+              <button type="button" data-otab="expenses" class="tab-pill px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${ui.ownerTab === 'expenses' ? 'active-owner' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+                Expenses & Bills
+              </button>
             </div>
 
             <!-- Tab Content -->
@@ -2530,6 +2535,7 @@
             ${ui.ownerTab === 'history' ? renderOwnerHistoryTab() : ''}
             ${ui.ownerTab === 'overdue' ? renderOwnerOverdueTab(overdueParcels) : ''}
             ${ui.ownerTab === 'prices' ? renderOwnerPricesTab() : ''}
+            ${ui.ownerTab === 'expenses' ? renderOwnerExpensesTab() : ''}
           </div>
         `;
 
@@ -2753,6 +2759,51 @@
               });
             });
           }
+        }
+
+        if (ui.ownerTab === 'expenses') {
+          const ef = document.getElementById('owner-expense-form');
+          if (ef) {
+            ef.addEventListener('submit', (e) => {
+              e.preventDefault();
+              const entry = {
+                id: uid('exp'),
+                date: document.getElementById('exp-date').value || TODAY,
+                category: document.getElementById('exp-cat').value,
+                description: document.getElementById('exp-desc').value.trim(),
+                amount: Math.max(0, Number(document.getElementById('exp-amt').value || 0))
+              };
+              confirmActionModal({
+                title: 'Add Business Expense?',
+                message: `Record ${entry.category}: "${entry.description}" for KES ${entry.amount.toLocaleString()}?`,
+                confirmLabel: 'Yes, Add Expense',
+                danger: false,
+                onConfirm: () => {
+                  if (!Array.isArray(state.expenses)) state.expenses = [];
+                  state.expenses.push(entry);
+                  saveState();
+                  showToast('Expense recorded!', 'success');
+                  renderActiveView();
+                }
+              });
+            });
+          }
+          container.querySelectorAll('[data-del-exp]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const target = (state.expenses || []).find(x => x.id === btn.dataset.delExp);
+              confirmActionModal({
+                title: 'Delete Expense?',
+                message: `Delete "${target ? target.description : 'this expense'}"?`,
+                confirmLabel: 'Yes, Delete',
+                onConfirm: () => {
+                  state.expenses = (state.expenses || []).filter(x => x.id !== btn.dataset.delExp);
+                  saveState();
+                  showToast('Expense removed.', 'info');
+                  renderActiveView();
+                }
+              });
+            });
+          });
         }
 
         if (ui.ownerTab === 'history') {
@@ -3019,6 +3070,95 @@
         `;
       }
 
+      function renderOwnerExpensesTab() {
+        if (!Array.isArray(state.expenses)) state.expenses = [];
+        const curMonth = TODAY.slice(0, 7);
+        const monthBills = state.expenses.filter(e => String(e.date || '').startsWith(curMonth));
+        const billsTotal = monthBills.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const riderMonthTotal = getRiderExpenseInRange(d => String(d || '').startsWith(curMonth));
+        const combinedMonthExp = billsTotal + riderMonthTotal;
+
+        const EXP_CATS = ['Rent', 'Utilities (Electricity/Water)', 'Packaging Materials', 'Marketing / Ads', 'Salaries / Wages', 'Stock Purchase', 'Transport', 'Other'];
+        const sortedExp = [...state.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+        return `
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-slate-200">
+                <p class="text-[11px] font-semibold uppercase text-slate-500">Logged Bills (${curMonth})</p>
+                <p class="text-2xl font-extrabold text-slate-900 mt-0.5">KES ${billsTotal.toLocaleString()}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-amber-100">
+                <p class="text-[11px] font-semibold uppercase text-amber-700">Rider Dispatch Fees (30/parcel)</p>
+                <p class="text-2xl font-extrabold text-amber-600 mt-0.5">KES ${riderMonthTotal.toLocaleString()}</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-rose-200">
+                <p class="text-[11px] font-semibold uppercase text-rose-700">Total Month Expenses</p>
+                <p class="text-2xl font-extrabold text-rose-600 mt-0.5">KES ${combinedMonthExp.toLocaleString()}</p>
+              </div>
+            </div>
+
+            <form id="owner-expense-form" class="bg-white rounded-2xl p-5 shadow-card border border-blue-100 space-y-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Record Business Bill / Monthly Expense</h3>
+                <p class="text-xs text-slate-500">All bills and automatic KES 30 rider dispatch fees feed directly into your Income Statement, Balance Sheet & Cash Flow Statement.</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input type="date" id="exp-date" value="${TODAY}" class="input-clean" required />
+                <select id="exp-cat" class="input-clean" required>
+                  ${EXP_CATS.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+                </select>
+                <input type="text" id="exp-desc" class="input-clean" placeholder="Description (e.g. Shop Rent)" required />
+                <input type="number" min="0" id="exp-amt" class="input-clean font-bold" placeholder="Amount (KES) *" required />
+              </div>
+              <div class="flex justify-end">
+                <button type="submit" class="px-5 py-2.5 rounded-xl grad-btn-owner text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="plus-circle" class="w-4 h-4"></i> Add Expense
+                </button>
+              </div>
+            </form>
+
+            <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                      <th class="py-3 px-3 text-left">Date</th>
+                      <th class="py-3 px-3 text-left">Category</th>
+                      <th class="py-3 px-3 text-left">Description</th>
+                      <th class="py-3 px-3 text-right">Amount (KES)</th>
+                      <th class="py-3 px-3 text-center w-12">Del</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-sm">
+                    <tr class="bg-amber-50/60">
+                      <td class="py-2.5 px-3 text-xs font-semibold text-amber-800">${curMonth}</td>
+                      <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Auto • Rider Dispatch</span></td>
+                      <td class="py-2.5 px-3 text-xs text-slate-700">Automatic KES 30/parcel for Pick Up Mtaani & To Be Dispatched</td>
+                      <td class="py-2.5 px-3 text-right font-extrabold text-amber-700">KES ${riderMonthTotal.toLocaleString()}</td>
+                      <td class="py-2.5 px-3 text-center text-[10px] text-slate-400">Auto</td>
+                    </tr>
+                    ${sortedExp.length === 0
+                      ? `<tr><td colspan="5" class="py-8 text-center text-slate-400">No monthly bills logged yet.</td></tr>`
+                      : sortedExp.map(e => `
+                        <tr class="hover:bg-slate-50 transition">
+                          <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(e.date)}</td>
+                          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold">${escapeHtml(e.category)}</span></td>
+                          <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(e.description)}</td>
+                          <td class="py-2.5 px-3 text-right font-bold text-rose-700">KES ${Number(e.amount || 0).toLocaleString()}</td>
+                          <td class="py-2.5 px-3 text-center">
+                            <button type="button" data-del-exp="${e.id}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                          </td>
+                        </tr>
+                      `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       function renderOwnerHistoryTab() {
         const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
         const hasWeekFilter = Boolean(ui.ownerWeekDate);
@@ -3213,7 +3353,28 @@
             </div>
 
             <!-- Context-Aware KPIs per Tab -->
-            ${ui.managerTab === 'sales' ? `
+            ${ui.managerTab === 'confirmed' ? (() => {
+              const ct = getConfirmedTotals(getActiveOwnerList());
+              return `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
+                    <p class="text-[11px] font-semibold uppercase text-slate-500">Client Delivery Fees</p>
+                    <p class="text-2xl font-extrabold text-blue-700 mt-0.5">KES ${ct.totalClientFees.toLocaleString()}</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">From "To Be Dispatched" (${ct.cntDispatch})</p>
+                  </div>
+                  <div class="bg-white rounded-2xl p-4 shadow-card border border-amber-100">
+                    <p class="text-[11px] font-semibold uppercase text-amber-700">Rider Dispatch Fee (30/parcel)</p>
+                    <p class="text-2xl font-extrabold text-amber-600 mt-0.5">KES ${ct.totalRiderFees.toLocaleString()}</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Mtaani (${ct.cntMtaani}) + Dispatch (${ct.cntDispatch}) • Station (${ct.cntStation}): Free</p>
+                  </div>
+                  <div class="bg-gradient-to-br from-slate-900 to-blue-800 text-white rounded-2xl p-4 shadow-card">
+                    <p class="text-[11px] font-semibold uppercase text-sky-200">Total to Send Delivery Guy</p>
+                    <p class="text-2xl font-extrabold mt-0.5">KES ${ct.totalToRider.toLocaleString()}</p>
+                    <p class="text-[10px] text-blue-100 mt-0.5">Client Fees + Rider Fees combined</p>
+                  </div>
+                </div>
+              `;
+            })() : ui.managerTab === 'sales' ? `
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
                   <p class="text-[11px] font-semibold uppercase text-slate-500">Total Pieces Sold</p>
@@ -4122,104 +4283,96 @@
         return [...map.values()].sort((a, b) => (b.orders - a.orders) || (b.pieces - a.pieces));
       }
 
-      function renderManagerConfirmedTab() {
-        const listObj = getActiveOwnerList();
+      function getConfirmedTotals(listObj) {
         const items = listObj ? listObj.items : [];
         if (!state.confirmedMeta || typeof state.confirmedMeta !== 'object') state.confirmedMeta = {};
-
         let cntStation = 0, cntMtaani = 0, cntDispatch = 0;
         let totalClientFees = 0, totalRiderFees = 0;
-
         items.forEach(it => {
           const meta = state.confirmedMeta[it.id] || { mode: 'station', clientFee: 0 };
-          if (meta.mode === 'mtaani') {
-            cntMtaani++;
-            totalRiderFees += 30;
-          } else if (meta.mode === 'dispatch') {
-            cntDispatch++;
-            totalRiderFees += 30;
-            totalClientFees += Number(meta.clientFee || 0);
-          } else {
-            cntStation++;
-          }
+          if (meta.mode === 'mtaani') { cntMtaani++; totalRiderFees += 30; }
+          else if (meta.mode === 'dispatch') { cntDispatch++; totalRiderFees += 30; totalClientFees += Number(meta.clientFee || 0); }
+          else { cntStation++; }
         });
-        const totalToRider = totalClientFees + totalRiderFees;
+        return { items, cntStation, cntMtaani, cntDispatch, totalClientFees, totalRiderFees, totalToRider: totalClientFees + totalRiderFees };
+      }
+
+      // Compute automatic KES 30 rider dispatch fees across all ownerLists matching a date predicate
+      function getRiderExpenseInRange(matchDateFn) {
+        if (!state.confirmedMeta || typeof state.confirmedMeta !== 'object') return 0;
+        let total = 0;
+        (state.ownerLists || []).forEach(l => {
+          if (!matchDateFn(l.date)) return;
+          (l.items || []).forEach(it => {
+            const meta = state.confirmedMeta[it.id];
+            if (meta && (meta.mode === 'mtaani' || meta.mode === 'dispatch')) {
+              total += 30;
+            }
+          });
+        });
+        return total;
+      }
+
+      function renderManagerConfirmedTab() {
+        const listObj = getActiveOwnerList();
+        const ct = getConfirmedTotals(listObj);
+        const { items, totalClientFees, totalRiderFees, totalToRider } = ct;
 
         return `
-          <div class="space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[11px] font-semibold uppercase text-slate-500">Client Delivery Fees</p>
-                <p class="text-2xl font-extrabold text-blue-700 mt-0.5">KES ${totalClientFees.toLocaleString()}</p>
-                <p class="text-[10px] text-slate-400 mt-0.5">From "To Be Dispatched" (${cntDispatch})</p>
-              </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-amber-100">
-                <p class="text-[11px] font-semibold uppercase text-amber-700">Rider Dispatch Fee (30/parcel)</p>
-                <p class="text-2xl font-extrabold text-amber-600 mt-0.5">KES ${totalRiderFees.toLocaleString()}</p>
-                <p class="text-[10px] text-slate-400 mt-0.5">Mtaani (${cntMtaani}) + Dispatch (${cntDispatch}) • Station (${cntStation}): Free</p>
-              </div>
-              <div class="bg-gradient-to-br from-slate-900 to-blue-800 text-white rounded-2xl p-4 shadow-card">
-                <p class="text-[11px] font-semibold uppercase text-sky-200">Total to Send Delivery Guy</p>
-                <p class="text-2xl font-extrabold mt-0.5">KES ${totalToRider.toLocaleString()}</p>
-                <p class="text-[10px] text-blue-100 mt-0.5">Client Fees + Rider Fees combined</p>
-              </div>
+          <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
+              <span>Confirmed Parcels (${listObj ? escapeHtml(listObj.title) : 'No Active List'})</span>
+              <span class="text-cyan-800">${items.length} parcel(s) mirrored from Director</span>
             </div>
-
-            <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
-              <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
-                <span>Confirmed Parcels (${listObj ? escapeHtml(listObj.title) : 'No Active List'})</span>
-                <span class="text-cyan-800">${items.length} parcel(s) mirrored from Director</span>
-              </div>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr class="bg-gradient-to-r from-cyan-800 to-slate-900 text-white text-xs uppercase tracking-wider">
-                      <th class="py-3 px-3 text-center w-10">#</th>
-                      <th class="py-3 px-3 text-left">Client</th>
-                      <th class="py-3 px-3 text-left">Destination</th>
-                      <th class="py-3 px-3 text-left">Release Option</th>
-                      <th class="py-3 px-3 text-right">Client Fee (KES)</th>
-                      <th class="py-3 px-3 text-right">Rider Fee</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100 text-sm">
-                    ${items.length === 0
-                      ? `<tr><td colspan="6" class="py-8 text-center text-slate-400">No parcels in the Executive Director's active delivery list yet.</td></tr>`
-                      : items.map((it, idx) => {
-                        const meta = state.confirmedMeta[it.id] || { mode: 'station', clientFee: 0 };
-                        const riderFee = (meta.mode === 'mtaani' || meta.mode === 'dispatch') ? 30 : 0;
-                        return `
-                          <tr class="hover:bg-cyan-50/40 transition">
-                            <td class="py-3 px-3 text-center font-bold text-cyan-800">${idx + 1}</td>
-                            <td class="py-3 px-3">
-                              <div class="font-bold text-slate-900">${escapeHtml(it.clientName)}</div>
-                              <div class="text-[11px] font-mono text-slate-500">${escapeHtml(it.phone || '—')}</div>
-                            </td>
-                            <td class="py-3 px-3 text-slate-700">${escapeHtml(it.destination)}</td>
-                            <td class="py-3 px-3">
-                              <select data-conf-mode="${it.id}" class="input-clean !py-1.5 text-xs font-semibold">
-                                <option value="station" ${meta.mode === 'station' ? 'selected' : ''}>Pick Up Station (KES 0 rider)</option>
-                                <option value="mtaani" ${meta.mode === 'mtaani' ? 'selected' : ''}>Pick Up Mtaani (KES 30 rider)</option>
-                                <option value="dispatch" ${meta.mode === 'dispatch' ? 'selected' : ''}>To Be Dispatched (KES 30 rider)</option>
-                              </select>
-                            </td>
-                            <td class="py-3 px-3 text-right">
-                              ${meta.mode === 'dispatch'
-                                ? `<input type="number" min="0" data-conf-fee="${it.id}" value="${Number(meta.clientFee || 0)}" class="input-clean !w-24 !py-1 text-right font-bold ml-auto" />`
-                                : `<span class="text-xs text-slate-400">KES 0</span>`}
-                            </td>
-                            <td class="py-3 px-3 text-right font-bold ${riderFee > 0 ? 'text-amber-700' : 'text-emerald-700'}">KES ${riderFee}</td>
-                          </tr>
-                        `;
-                      }).join('')}
-                    <tr class="bg-slate-50 font-extrabold text-slate-900">
-                      <td class="py-3 px-3" colspan="4">TOTALS (Send to Delivery Guy: KES ${totalToRider.toLocaleString()})</td>
-                      <td class="py-3 px-3 text-right text-blue-800">KES ${totalClientFees.toLocaleString()}</td>
-                      <td class="py-3 px-3 text-right text-amber-700">KES ${totalRiderFees.toLocaleString()}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr class="bg-gradient-to-r from-cyan-800 to-slate-900 text-white text-xs uppercase tracking-wider">
+                    <th class="py-3 px-3 text-center w-10">#</th>
+                    <th class="py-3 px-3 text-left">Client</th>
+                    <th class="py-3 px-3 text-left">Destination</th>
+                    <th class="py-3 px-3 text-left">Release Option</th>
+                    <th class="py-3 px-3 text-right">Client Fee (KES)</th>
+                    <th class="py-3 px-3 text-right">Rider Fee</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${items.length === 0
+                    ? `<tr><td colspan="6" class="py-8 text-center text-slate-400">No parcels in the Executive Director's active delivery list yet.</td></tr>`
+                    : items.map((it, idx) => {
+                      const meta = state.confirmedMeta[it.id] || { mode: 'station', clientFee: 0 };
+                      const riderFee = (meta.mode === 'mtaani' || meta.mode === 'dispatch') ? 30 : 0;
+                      return `
+                        <tr class="hover:bg-cyan-50/40 transition">
+                          <td class="py-3 px-3 text-center font-bold text-cyan-800">${idx + 1}</td>
+                          <td class="py-3 px-3">
+                            <div class="font-bold text-slate-900">${escapeHtml(it.clientName)}</div>
+                            <div class="text-[11px] font-mono text-slate-500">${escapeHtml(it.phone || '—')}</div>
+                          </td>
+                          <td class="py-3 px-3 text-slate-700">${escapeHtml(it.destination)}</td>
+                          <td class="py-3 px-3">
+                            <select data-conf-mode="${it.id}" class="input-clean !py-1.5 text-xs font-semibold">
+                              <option value="station" ${meta.mode === 'station' ? 'selected' : ''}>Pick Up Station (KES 0 rider)</option>
+                              <option value="mtaani" ${meta.mode === 'mtaani' ? 'selected' : ''}>Pick Up Mtaani (KES 30 rider)</option>
+                              <option value="dispatch" ${meta.mode === 'dispatch' ? 'selected' : ''}>To Be Dispatched (KES 30 rider)</option>
+                            </select>
+                          </td>
+                          <td class="py-3 px-3 text-right">
+                            ${meta.mode === 'dispatch'
+                              ? `<input type="number" min="0" data-conf-fee="${it.id}" value="${Number(meta.clientFee || 0)}" class="input-clean !w-24 !py-1 text-right font-bold ml-auto" />`
+                              : `<span class="text-xs text-slate-400">KES 0</span>`}
+                          </td>
+                          <td class="py-3 px-3 text-right font-bold ${riderFee > 0 ? 'text-amber-700' : 'text-emerald-700'}">KES ${riderFee}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  <tr class="bg-slate-50 font-extrabold text-slate-900">
+                    <td class="py-3 px-3" colspan="4">TOTALS (Send to Delivery Guy: KES ${totalToRider.toLocaleString()})</td>
+                    <td class="py-3 px-3 text-right text-blue-800">KES ${totalClientFees.toLocaleString()}</td>
+                    <td class="py-3 px-3 text-right text-amber-700">KES ${totalRiderFees.toLocaleString()}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         `;
@@ -4231,17 +4384,26 @@
       function buildFinancialSeries(period, refDateStr) {
         const ref = new Date((refDateStr || TODAY) + 'T00:00:00');
         const sales = Array.isArray(state.dailySales) ? state.dailySales : [];
+        const expenses = Array.isArray(state.expenses) ? state.expenses : [];
         const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const buckets = [];
-        let title = '', rangeLabel = '', bestLabelTitle = 'Best Period';
+        let title = '', rangeLabel = '', bestLabelTitle = 'Best Period', periodMatchFn = () => false;
 
         const sumRange = (matchFn) => {
           const hit = sales.filter(matchFn);
+          const billHit = expenses.filter(matchFn);
+          const billsAmt = billHit.reduce((s, x) => s + Number(x.amount || 0), 0);
+          const riderAmt = getRiderExpenseInRange(matchFn);
+          const salesAmt = hit.reduce((s, x) => s + Number(x.amount || 0), 0);
+          const totalExp = billsAmt + riderAmt;
           return {
             orders: hit.length,
             pieces: hit.reduce((s, x) => s + Number(x.pieces || 0), 0),
-            salesAmt: hit.reduce((s, x) => s + Number(x.amount || 0), 0),
-            delFees: hit.reduce((s, x) => s + Number(x.deliveryFee || 0), 0)
+            salesAmt,
+            billsAmt,
+            riderAmt,
+            totalExp,
+            netProfit: salesAmt - totalExp
           };
         };
 
@@ -4250,6 +4412,7 @@
           title = 'Weekly Financial Report';
           rangeLabel = `${formatDisplayDate(start)} – ${formatDisplayDate(end)}`;
           bestLabelTitle = 'Best Day';
+          periodMatchFn = (d) => d >= start && d <= end;
           const d0 = new Date(start + 'T00:00:00');
           for (let i = 0; i < 7; i++) {
             const cur = new Date(d0);
@@ -4260,23 +4423,27 @@
           }
         } else if (period === 'monthly') {
           const y = ref.getFullYear(), m = ref.getMonth();
+          const pref = `${y}-${String(m + 1).padStart(2, '0')}`;
           title = `Monthly Financial Report — ${MONTHS[m]} ${y}`;
           rangeLabel = `${MONTHS[m]} ${y}`;
           bestLabelTitle = 'Best Day';
+          periodMatchFn = (d) => String(d || '').startsWith(pref);
           const daysInMonth = new Date(y, m + 1, 0).getDate();
           for (let d = 1; d <= daysInMonth; d++) {
-            const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const iso = `${pref}-${String(d).padStart(2, '0')}`;
             buckets.push({ label: `${d}`, key: iso, ...sumRange(s => s.date === iso) });
           }
         } else if (period === 'quarterly') {
           const y = ref.getFullYear();
-          const q = Math.floor(ref.getMonth() / 3); // 0..3
+          const q = Math.floor(ref.getMonth() / 3);
+          const qMonths = [q * 3, q * 3 + 1, q * 3 + 2].map(mm => `${y}-${String(mm + 1).padStart(2, '0')}`);
           title = `Quarterly Financial Report — Q${q + 1} ${y}`;
           rangeLabel = `Q${q + 1} ${y} (${MONTHS[q * 3]}–${MONTHS[q * 3 + 2]})`;
           bestLabelTitle = 'Best Month';
+          periodMatchFn = (d) => qMonths.some(p => String(d || '').startsWith(p));
           for (let i = 0; i < 3; i++) {
             const m = q * 3 + i;
-            const pref = `${y}-${String(m + 1).padStart(2, '0')}`;
+            const pref = qMonths[i];
             buckets.push({ label: `${MONTHS[m]} ${y}`, key: pref, ...sumRange(s => String(s.date || '').startsWith(pref)) });
           }
         } else {
@@ -4284,6 +4451,7 @@
           title = `Yearly Financial Report — ${y}`;
           rangeLabel = `Jan – Dec ${y}`;
           bestLabelTitle = 'Best Month';
+          periodMatchFn = (d) => String(d || '').startsWith(`${y}-`);
           for (let m = 0; m < 12; m++) {
             const pref = `${y}-${String(m + 1).padStart(2, '0')}`;
             buckets.push({ label: MONTHS[m], key: pref, ...sumRange(s => String(s.date || '').startsWith(pref)) });
@@ -4293,83 +4461,147 @@
         const totalOrders = buckets.reduce((s, b) => s + b.orders, 0);
         const totalPieces = buckets.reduce((s, b) => s + b.pieces, 0);
         const totalSales = buckets.reduce((s, b) => s + b.salesAmt, 0);
-        const totalDel = buckets.reduce((s, b) => s + b.delFees, 0);
-        const gross = totalSales + totalDel;
-        const avgOrder = totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0;
+        const totalBills = buckets.reduce((s, b) => s + b.billsAmt, 0);
+        const totalRiderExp = buckets.reduce((s, b) => s + b.riderAmt, 0);
+        const totalExpenses = totalBills + totalRiderExp;
+        const netProfit = totalSales - totalExpenses;
+        const profitMargin = totalSales > 0 ? Math.round((netProfit / totalSales) * 100) : 0;
         const bestBucket = [...buckets].sort((a, b) => (b.salesAmt - a.salesAmt) || (b.pieces - a.pieces))[0];
         const maxSales = Math.max(1, ...buckets.map(b => b.salesAmt));
 
-        return { period, title, rangeLabel, bestLabelTitle, buckets, totalOrders, totalPieces, totalSales, totalDel, gross, avgOrder, bestBucket, maxSales };
+        // Expense breakdown by category for Income Statement
+        const expByCat = new Map();
+        expenses.filter(e => periodMatchFn(e.date)).forEach(e => {
+          const k = e.category || 'Other';
+          expByCat.set(k, (expByCat.get(k) || 0) + Number(e.amount || 0));
+        });
+        if (totalRiderExp > 0) expByCat.set('Rider Dispatch Fees (KES 30/parcel)', totalRiderExp);
+
+        // Balance Sheet snapshot (latest stock value at selling price + retained net cash)
+        const latestLog = [...(state.shopLogs || [])].sort((a, b) => b.date.localeCompare(a.date))[0];
+        const inventoryValue = latestLog
+          ? state.categories.reduce((sum, c) => sum + Number((latestLog.items[c.id] && latestLog.items[c.id].remaining) || 0) * Number(c.price || 0), 0)
+          : 0;
+        const cashBalance = Math.max(0, netProfit);
+        const totalAssets = cashBalance + inventoryValue;
+        const totalLiabilities = 0;
+        const ownersEquity = totalAssets - totalLiabilities;
+
+        return {
+          period, title, rangeLabel, bestLabelTitle, buckets,
+          totalOrders, totalPieces, totalSales, totalBills, totalRiderExp, totalExpenses,
+          netProfit, profitMargin, bestBucket, maxSales,
+          expByCat: [...expByCat.entries()],
+          inventoryValue, cashBalance, totalAssets, totalLiabilities, ownersEquity
+        };
       }
 
       function downloadInvestorReportPdf(data) {
         if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
         const doc = createBrandedPdfDoc(
-          `Investor & Executive Briefing — ${data.title}`,
+          `Investor Financial Statements — ${data.title}`,
           data.rangeLabel,
           `REF: LD-FIN-${data.period.toUpperCase().slice(0, 3)}-${TODAY.replace(/-/g, '')}`
         );
 
+        // 1. Income Statement (Profit & Loss)
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10.5);
+        doc.text('1. Income Statement (Profit & Loss)', 14, 37);
+
+        const isRows = [
+          ['Sales Revenue (Excluding Client Delivery Fees)', `KES ${data.totalSales.toLocaleString()}`],
+          ...data.expByCat.map(([cat, amt]) => [`Less: ${cat}`, `(KES ${amt.toLocaleString()})`]),
+          ['Total Operating Expenses', `(KES ${data.totalExpenses.toLocaleString()})`],
+          ['NET OPERATING PROFIT / (LOSS)', `KES ${data.netProfit.toLocaleString()}`],
+          ['Net Profit Margin', `${data.profitMargin}%`]
+        ];
+        doc.autoTable({
+          startY: 40,
+          head: [['Line Item', 'Amount']],
+          body: isRows,
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.3 },
+          columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } }
+        });
+
+        // 2. Balance Sheet
+        const bsY = doc.lastAutoTable.finalY + 8;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10.5);
+        doc.text('2. Balance Sheet (Business Snapshot)', 14, bsY);
+        doc.autoTable({
+          startY: bsY + 3,
+          head: [['Category', 'Item', 'Amount']],
+          body: [
+            ['Assets', 'Cash / Net Retained Revenue', `KES ${data.cashBalance.toLocaleString()}`],
+            ['Assets', 'Closing Inventory Value (at retail price)', `KES ${data.inventoryValue.toLocaleString()}`],
+            ['Assets', 'TOTAL ASSETS', `KES ${data.totalAssets.toLocaleString()}`],
+            ['Liabilities', 'Accounts Payable / Bills Pending', `KES ${data.totalLiabilities.toLocaleString()}`],
+            ['Equity', 'TOTAL OWNER EQUITY', `KES ${data.ownersEquity.toLocaleString()}`]
+          ],
+          theme: 'grid',
+          headStyles: { fillColor: [29, 78, 216], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.3 },
+          columnStyles: { 2: { halign: 'right', fontStyle: 'bold' } }
+        });
+
+        // 3. Cash Flow Statement
+        const cfY = doc.lastAutoTable.finalY + 8;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10.5);
+        doc.text('3. Cash Flow Statement', 14, cfY);
+        doc.autoTable({
+          startY: cfY + 3,
+          head: [['Cash Flow Activity', 'Amount']],
+          body: [
+            ['Cash Inflows — Business Sales Revenue', `KES ${data.totalSales.toLocaleString()}`],
+            ['Cash Outflows — Monthly Bills & Expenses', `(KES ${data.totalBills.toLocaleString()})`],
+            ['Cash Outflows — Rider Dispatch Fees (KES 30/parcel)', `(KES ${data.totalRiderExp.toLocaleString()})`],
+            ['NET CASH FLOW', `KES ${data.netProfit.toLocaleString()}`]
+          ],
+          theme: 'grid',
+          headStyles: { fillColor: [3, 105, 161], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.3 },
+          columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } }
+        });
+
+        // Page 2: Period Breakdown + Highlight
+        doc.addPage();
         doc.setTextColor(15, 23, 42);
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
-        doc.text('Executive Financial Summary', 14, 38);
-
-        doc.autoTable({
-          startY: 42,
-          head: [['Sales Revenue', 'Delivery Fees', 'Gross Collected', 'Pieces Sold', 'Orders', 'Avg Order Value']],
-          body: [[
-            `KES ${data.totalSales.toLocaleString()}`,
-            `KES ${data.totalDel.toLocaleString()}`,
-            `KES ${data.gross.toLocaleString()}`,
-            String(data.totalPieces),
-            String(data.totalOrders),
-            `KES ${data.avgOrder.toLocaleString()}`
-          ]],
-          theme: 'grid',
-          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8.2, fontStyle: 'bold', halign: 'center' },
-          bodyStyles: { fontSize: 9, fontStyle: 'bold', textColor: [29, 78, 216], halign: 'center', cellPadding: 3.5 }
-        });
-
-        const hiY = doc.lastAutoTable.finalY + 8;
-        doc.setFillColor(240, 246, 255);
-        doc.roundedRect(14, hiY, 182, 13, 2, 2, 'F');
-        doc.setTextColor(29, 78, 216);
+        doc.text(`Period Breakdown — ${data.rangeLabel}`, 14, 18);
         doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        const bestText = data.bestBucket && data.bestBucket.salesAmt > 0
-          ? `${data.bestLabelTitle}: ${data.bestBucket.label} — KES ${data.bestBucket.salesAmt.toLocaleString()} (${data.bestBucket.pieces} pcs, ${data.bestBucket.orders} orders)`
-          : `${data.bestLabelTitle}: No sales recorded in this period yet.`;
-        doc.text(bestText, 18, hiY + 8);
-
-        const tblY = hiY + 19;
-        doc.setTextColor(15, 23, 42);
-        doc.setFontSize(10);
-        doc.text('Period Breakdown', 14, tblY);
+        doc.setTextColor(29, 78, 216);
+        doc.text(
+          data.bestBucket && data.bestBucket.salesAmt > 0
+            ? `${data.bestLabelTitle}: ${data.bestBucket.label} (KES ${data.bestBucket.salesAmt.toLocaleString()} • ${data.bestBucket.pieces} pcs)`
+            : `${data.bestLabelTitle}: No sales recorded in this period yet.`,
+          14, 25
+        );
 
         const rows = data.buckets.map(b => [
-          b.label,
-          String(b.orders),
-          String(b.pieces),
-          `KES ${b.salesAmt.toLocaleString()}`,
-          `KES ${b.delFees.toLocaleString()}`,
-          `KES ${(b.salesAmt + b.delFees).toLocaleString()}`
+          b.label, String(b.orders), String(b.pieces),
+          `KES ${b.salesAmt.toLocaleString()}`, `KES ${b.totalExp.toLocaleString()}`, `KES ${b.netProfit.toLocaleString()}`
         ]);
-        rows.push(['TOTAL', String(data.totalOrders), String(data.totalPieces), `KES ${data.totalSales.toLocaleString()}`, `KES ${data.totalDel.toLocaleString()}`, `KES ${data.gross.toLocaleString()}`]);
+        rows.push(['TOTAL', String(data.totalOrders), String(data.totalPieces), `KES ${data.totalSales.toLocaleString()}`, `KES ${data.totalExpenses.toLocaleString()}`, `KES ${data.netProfit.toLocaleString()}`]);
 
         doc.autoTable({
-          startY: tblY + 3,
-          head: [['Period', 'Orders', 'Pieces', 'Sales Revenue', 'Delivery Fees', 'Gross Total']],
+          startY: 30,
+          head: [['Period', 'Orders', 'Pieces', 'Sales Revenue', 'Expenses (incl. Rider)', 'Net Profit']],
           body: rows,
           theme: 'grid',
-          headStyles: { fillColor: [29, 78, 216], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, fontStyle: 'bold' },
           bodyStyles: { fontSize: 8, textColor: [30, 41, 59], cellPadding: 2.2 },
           alternateRowStyles: { fillColor: [248, 250, 252] }
         });
 
         addPdfFooter(doc);
-        doc.save(`LukuDesigns_InvestorReport_${data.period}_${TODAY}.pdf`);
-        showToast('Investor financial report PDF downloaded!', 'success');
+        doc.save(`LukuDesigns_InvestorStatements_${data.period}_${TODAY}.pdf`);
+        showToast('Investor financial statements PDF downloaded!', 'success');
       }
 
       function renderFinancials(container) {
@@ -4381,10 +4613,10 @@
             <div class="rounded-2xl grad-owner text-white p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-wider text-sky-200 mb-1.5">
-                  <i data-lucide="trending-up" class="w-3 h-3"></i> Investor & Executive Financials
+                  <i data-lucide="trending-up" class="w-3 h-3"></i> Business Financial Statements
                 </div>
                 <h2 class="text-xl font-extrabold tracking-tight">${escapeHtml(data.title)}</h2>
-                <p class="text-xs text-blue-100 mt-0.5">${escapeHtml(data.rangeLabel)}</p>
+                <p class="text-xs text-blue-100 mt-0.5">${escapeHtml(data.rangeLabel)} • Excludes client delivery fees • Includes KES 30 rider expenses</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <input type="date" id="fin-date-picker" value="${ui.finRefDate}" class="rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white" />
@@ -4401,31 +4633,29 @@
               `).join('')}
             </div>
 
-            <!-- KPIs -->
-            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <!-- Core Business KPIs (No client delivery fees!) -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div class="bg-white rounded-2xl p-4 shadow-card border border-emerald-100">
-                <p class="text-[10px] font-bold uppercase text-emerald-700">Sales Revenue</p>
-                <p class="text-lg sm:text-xl font-extrabold text-emerald-600 mt-0.5">KES ${data.totalSales.toLocaleString()}</p>
+                <p class="text-[10px] font-bold uppercase text-emerald-700">Business Sales Revenue</p>
+                <p class="text-xl font-extrabold text-emerald-600 mt-0.5">KES ${data.totalSales.toLocaleString()}</p>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-cyan-100">
-                <p class="text-[10px] font-bold uppercase text-cyan-700">Delivery Fees</p>
-                <p class="text-lg sm:text-xl font-extrabold text-cyan-700 mt-0.5">KES ${data.totalDel.toLocaleString()}</p>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-rose-100">
+                <p class="text-[10px] font-bold uppercase text-rose-700">Total Expenses (Bills + Rider)</p>
+                <p class="text-xl font-extrabold text-rose-600 mt-0.5">KES ${data.totalExpenses.toLocaleString()}</p>
+                <p class="text-[10px] text-slate-400">Bills: ${data.totalBills.toLocaleString()} • Rider: ${data.totalRiderExp.toLocaleString()}</p>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[10px] font-bold uppercase text-blue-700">Gross Collected</p>
-                <p class="text-lg sm:text-xl font-extrabold text-blue-800 mt-0.5">KES ${data.gross.toLocaleString()}</p>
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-200">
+                <p class="text-[10px] font-bold uppercase text-blue-700">Net Profit / (Loss)</p>
+                <p class="text-xl font-extrabold ${data.netProfit >= 0 ? 'text-blue-800' : 'text-rose-700'} mt-0.5">KES ${data.netProfit.toLocaleString()}</p>
               </div>
               <div class="bg-white rounded-2xl p-4 shadow-card border border-slate-200">
-                <p class="text-[10px] font-bold uppercase text-slate-500">Pieces Sold</p>
-                <p class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">${data.totalPieces}</p>
-              </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-slate-200 col-span-2 lg:col-span-1">
-                <p class="text-[10px] font-bold uppercase text-slate-500">Avg Order</p>
-                <p class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">KES ${data.avgOrder.toLocaleString()}</p>
+                <p class="text-[10px] font-bold uppercase text-slate-500">Profit Margin</p>
+                <p class="text-xl font-extrabold text-slate-900 mt-0.5">${data.profitMargin}%</p>
+                <p class="text-[10px] text-slate-400">${data.totalPieces} pcs sold</p>
               </div>
             </div>
 
-            <!-- Highlight Card -->
+            <!-- Best Day / Best Month Highlight -->
             <div class="rounded-2xl bg-gradient-to-r from-blue-50 to-sky-50 border border-blue-200 p-4 flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl grad-dispatch text-white flex items-center justify-center shrink-0">
                 <i data-lucide="award" class="w-5 h-5"></i>
@@ -4434,15 +4664,61 @@
                 <p class="text-[11px] font-bold uppercase tracking-wider text-blue-800">${escapeHtml(data.bestLabelTitle)} Highlight</p>
                 <p class="text-sm font-extrabold text-slate-900">
                   ${data.bestBucket && data.bestBucket.salesAmt > 0
-                    ? `${escapeHtml(data.bestBucket.label)} — KES ${data.bestBucket.salesAmt.toLocaleString()} (${data.bestBucket.pieces} pcs, ${data.bestBucket.orders} orders)`
-                    : 'Log client sales in the Shop Manager console to populate financial highlights.'}
+                    ? `${escapeHtml(data.bestBucket.label)} — KES ${data.bestBucket.salesAmt.toLocaleString()} (${data.bestBucket.pieces} pcs)`
+                    : 'No sales recorded in this period yet.'}
                 </p>
               </div>
             </div>
 
-            <!-- Responsive Revenue Bar Chart -->
+            <!-- 3 Essential Business Financial Statements -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <!-- Income Statement -->
+              <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
+                <div class="px-4 py-3 bg-slate-900 text-white text-xs font-bold uppercase tracking-wider">1. Income Statement (P&L)</div>
+                <div class="p-4 space-y-2 text-xs">
+                  <div class="flex justify-between font-bold text-emerald-700"><span>Sales Revenue</span><span>KES ${data.totalSales.toLocaleString()}</span></div>
+                  <div class="border-t border-slate-100 pt-2 space-y-1">
+                    ${data.expByCat.length === 0
+                      ? `<div class="flex justify-between text-slate-400"><span>Operating Expenses</span><span>KES 0</span></div>`
+                      : data.expByCat.map(([c, amt]) => `<div class="flex justify-between text-slate-600"><span>${escapeHtml(c)}</span><span>-KES ${amt.toLocaleString()}</span></div>`).join('')}
+                  </div>
+                  <div class="border-t border-slate-200 pt-2 flex justify-between font-extrabold text-slate-900 text-sm">
+                    <span>Net Profit</span><span class="${data.netProfit >= 0 ? 'text-blue-700' : 'text-rose-700'}">KES ${data.netProfit.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Balance Sheet -->
+              <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
+                <div class="px-4 py-3 bg-blue-800 text-white text-xs font-bold uppercase tracking-wider">2. Balance Sheet</div>
+                <div class="p-4 space-y-2 text-xs">
+                  <div class="flex justify-between text-slate-700"><span>Cash / Retained Profit</span><span class="font-semibold">KES ${data.cashBalance.toLocaleString()}</span></div>
+                  <div class="flex justify-between text-slate-700"><span>Closing Inventory Value</span><span class="font-semibold">KES ${data.inventoryValue.toLocaleString()}</span></div>
+                  <div class="flex justify-between font-bold text-blue-800 border-t border-slate-100 pt-1.5"><span>Total Assets</span><span>KES ${data.totalAssets.toLocaleString()}</span></div>
+                  <div class="flex justify-between text-slate-500"><span>Total Liabilities</span><span>KES ${data.totalLiabilities.toLocaleString()}</span></div>
+                  <div class="border-t border-slate-200 pt-2 flex justify-between font-extrabold text-slate-900 text-sm">
+                    <span>Owner Equity</span><span class="text-blue-800">KES ${data.ownersEquity.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cash Flow Statement -->
+              <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
+                <div class="px-4 py-3 bg-cyan-800 text-white text-xs font-bold uppercase tracking-wider">3. Cash Flow Statement</div>
+                <div class="p-4 space-y-2 text-xs">
+                  <div class="flex justify-between text-emerald-700 font-semibold"><span>Sales Inflows</span><span>+KES ${data.totalSales.toLocaleString()}</span></div>
+                  <div class="flex justify-between text-rose-600"><span>Monthly Bills Paid</span><span>-KES ${data.totalBills.toLocaleString()}</span></div>
+                  <div class="flex justify-between text-amber-700"><span>Rider Dispatch Fees</span><span>-KES ${data.totalRiderExp.toLocaleString()}</span></div>
+                  <div class="border-t border-slate-200 pt-2 flex justify-between font-extrabold text-slate-900 text-sm">
+                    <span>Net Cash Flow</span><span class="${data.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">KES ${data.netProfit.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Revenue Bar Chart -->
             <div class="bg-white rounded-2xl p-5 shadow-card border border-blue-100">
-              <h3 class="text-sm font-bold text-slate-900 mb-4">Revenue Performance Chart</h3>
+              <h3 class="text-sm font-bold text-slate-900 mb-4">Business Revenue Performance</h3>
               <div class="flex items-end gap-2 h-44 overflow-x-auto pb-2">
                 ${showBars.map(b => {
                   const pct = Math.round((b.salesAmt / data.maxSales) * 100);
@@ -4468,8 +4744,8 @@
                       <th class="py-3 px-3 text-center">Orders</th>
                       <th class="py-3 px-3 text-center">Pieces</th>
                       <th class="py-3 px-3 text-right">Sales Revenue</th>
-                      <th class="py-3 px-3 text-right">Delivery Fees</th>
-                      <th class="py-3 px-3 text-right">Gross Total</th>
+                      <th class="py-3 px-3 text-right">Expenses</th>
+                      <th class="py-3 px-3 text-right">Net Profit</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100 text-sm">
@@ -4481,8 +4757,8 @@
                           <td class="py-2.5 px-3 text-center">${b.orders}</td>
                           <td class="py-2.5 px-3 text-center font-semibold">${b.pieces}</td>
                           <td class="py-2.5 px-3 text-right font-semibold text-emerald-700">KES ${b.salesAmt.toLocaleString()}</td>
-                          <td class="py-2.5 px-3 text-right text-cyan-700">KES ${b.delFees.toLocaleString()}</td>
-                          <td class="py-2.5 px-3 text-right font-bold text-slate-900">KES ${(b.salesAmt + b.delFees).toLocaleString()}</td>
+                          <td class="py-2.5 px-3 text-right text-rose-600">KES ${b.totalExp.toLocaleString()}</td>
+                          <td class="py-2.5 px-3 text-right font-bold ${b.netProfit >= 0 ? 'text-blue-800' : 'text-rose-700'}">KES ${b.netProfit.toLocaleString()}</td>
                         </tr>
                       `;
                     }).join('')}
