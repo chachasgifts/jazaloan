@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <title>Luku Designs — Operations & Logistics Suite</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231e3a8a'/%3E%3Cpath d='M16 12H26V42H48V52H16V12Z' fill='white'/%3E%3Ccircle cx='45' cy='21' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -139,6 +140,21 @@
   </style>
 </head>
 <body class="pb-24 md:pb-10">
+
+  <!-- Branded Splash Loader -->
+  <div id="app-splash" class="fixed inset-0 z-[100] grad-hero flex flex-col items-center justify-center text-white transition-opacity duration-300">
+    <div class="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 backdrop-blur flex items-center justify-center shadow-2xl mb-4 animate-pulse">
+      <svg width="36" height="36" viewBox="0 0 32 32" fill="none">
+        <path d="M8 6H13V21H24V26H8V6Z" fill="white"/>
+        <circle cx="22.5" cy="10.5" r="4" fill="#38bdf8"/>
+      </svg>
+    </div>
+    <h2 class="text-xl font-extrabold tracking-tight">Luku Designs</h2>
+    <p class="text-xs text-sky-200 mt-1 mb-4">Loading Operations Suite...</p>
+    <div class="w-40 h-1.5 bg-white/20 rounded-full overflow-hidden">
+      <div class="h-full w-2/3 bg-gradient-to-r from-sky-300 to-white rounded-full animate-pulse"></div>
+    </div>
+  </div>
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
@@ -3741,9 +3757,12 @@
                     <select id="mp-shelf" class="input-clean">
                       ${SHELF_OPTIONS.map(s => `<option value="${s}" ${ui.packedDraftShelf === s ? 'selected' : ''}>Shelf: ${s}</option>`).join('')}
                     </select>
-                    <select id="mp-color" class="input-clean">
-                      ${PACKAGING_COLORS.map(c => `<option value="${c.name}" ${ui.packedDraftColor === c.name ? 'selected' : ''}>Bag: ${c.name}</option>`).join('')}
-                    </select>
+                    <div class="flex items-center gap-2">
+                      <span id="mp-color-dot" class="w-5 h-5 rounded-full border border-slate-300 shrink-0 shadow-sm" style="background:${colorHex(ui.packedDraftColor || 'Blue')}" title="Selected packaging colour"></span>
+                      <select id="mp-color" class="input-clean flex-1">
+                        ${PACKAGING_COLORS.map(c => `<option value="${c.name}" ${ui.packedDraftColor === c.name ? 'selected' : ''}>${c.name}</option>`).join('')}
+                      </select>
+                    </div>
                     <div class="flex items-center gap-2 sm:col-span-2">
                       <input type="file" id="mp-photo-cam" accept="image/*" capture="environment" class="hidden" />
                       <input type="file" id="mp-photo-gal" accept="image/*" class="hidden" />
@@ -4185,6 +4204,14 @@
           };
           document.getElementById('mp-photo-cam').addEventListener('change', handlePackedPhoto);
           document.getElementById('mp-photo-gal').addEventListener('change', handlePackedPhoto);
+          const mpColSel = document.getElementById('mp-color');
+          const mpColDot = document.getElementById('mp-color-dot');
+          if (mpColSel && mpColDot) {
+            mpColSel.addEventListener('change', () => {
+              ui.packedDraftColor = mpColSel.value;
+              mpColDot.style.background = colorHex(mpColSel.value);
+            });
+          }
                     document.getElementById('mgr-packed-form').addEventListener('submit', (e) => {
             e.preventDefault();
             let tt = document.getElementById('mp-tiktok').value.trim();
@@ -4204,6 +4231,7 @@
             btn.addEventListener('click', () => {
               const p = state.packedParcels.find(x => x.id === btn.dataset.editPp);
               if (!p) return;
+              let tempEditPhoto = p.photoData || '';
               openModal(`
                 <div class="p-6">
                   <div class="flex items-center justify-between mb-4">
@@ -4225,19 +4253,54 @@
                         <input type="number" min="1" id="epp-pieces" value="${p.pieces}" class="input-clean" required />
                       </div>
                     </div>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Shelf Location</label>
+                        <select id="epp-shelf" class="input-clean">
+                          ${SHELF_OPTIONS.map(s => `<option value="${s}" ${(p.shelf || 'Shelf A1') === s ? 'selected' : ''}>${s}</option>`).join('')}
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Packaging Colour</label>
+                        <div class="flex items-center gap-2">
+                          <span id="epp-color-dot" class="w-5 h-5 rounded-full border border-slate-300 shrink-0 shadow-sm" style="background:${colorHex(p.pkgColor || 'Blue')}"></span>
+                          <select id="epp-color" class="input-clean flex-1">
+                            ${PACKAGING_COLORS.map(c => `<option value="${c.name}" ${(p.pkgColor || 'Blue') === c.name ? 'selected' : ''}>${c.name}</option>`).join('')}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-700 mb-1">Packed Date</label>
                       <input type="date" id="epp-date" value="${escapeHtml(p.date)}" class="input-clean" required />
                     </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
-                      <input type="text" id="epp-notes" value="${escapeHtml(p.notes || '')}" class="input-clean" />
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <input type="file" id="epp-photo-cam" accept="image/*" capture="environment" class="hidden" />
+                      <input type="file" id="epp-photo-gal" accept="image/*" class="hidden" />
+                      <div class="flex gap-2">
+                        <label for="epp-photo-cam" class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold inline-flex items-center gap-1"><i data-lucide="camera" class="w-3.5 h-3.5"></i> Camera</label>
+                        <label for="epp-photo-gal" class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold inline-flex items-center gap-1"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i> Upload</label>
+                      </div>
+                      <span id="epp-photo-status" class="text-[11px] font-semibold ${tempEditPhoto ? 'text-emerald-700' : 'text-slate-400'}">${tempEditPhoto ? '✓ Photo attached' : 'No photo'}</span>
                     </div>
                     <button type="submit" class="w-full py-2.5 rounded-xl grad-btn-manager text-white font-semibold text-sm">Save Parcel Changes</button>
                   </form>
                 </div>
               `, 'max-w-sm');
               document.getElementById('epp-close').addEventListener('click', closeModal);
+              const eppColSel = document.getElementById('epp-color');
+              const eppColDot = document.getElementById('epp-color-dot');
+              eppColSel.addEventListener('change', () => { eppColDot.style.background = colorHex(eppColSel.value); });
+              const handleEppPhoto = async (ev) => {
+                const file = ev.target.files && ev.target.files[0];
+                if (!file) return;
+                tempEditPhoto = await compressImageFile(file, 900, 0.72);
+                const st = document.getElementById('epp-photo-status');
+                if (st) { st.textContent = '✓ New photo ready'; st.className = 'text-[11px] font-semibold text-emerald-700'; }
+                ev.target.value = '';
+              };
+              document.getElementById('epp-photo-cam').addEventListener('change', handleEppPhoto);
+              document.getElementById('epp-photo-gal').addEventListener('change', handleEppPhoto);
               document.getElementById('epp-form').addEventListener('submit', (e) => {
                 e.preventDefault();
                 let tt = document.getElementById('epp-tiktok').value.trim();
@@ -4245,8 +4308,10 @@
                 p.tiktokName = tt;
                 p.phone = document.getElementById('epp-phone').value.trim();
                 p.pieces = Math.max(1, Number(document.getElementById('epp-pieces').value || 1));
+                p.shelf = document.getElementById('epp-shelf').value;
+                p.pkgColor = document.getElementById('epp-color').value;
                 p.date = document.getElementById('epp-date').value || p.date;
-                p.notes = document.getElementById('epp-notes').value.trim();
+                p.photoData = tempEditPhoto;
                 saveState();
                 closeModal();
                 showToast('Packed parcel updated!', 'success');
@@ -4254,7 +4319,6 @@
               });
             });
           });
-
           container.querySelectorAll('[data-search-view-pp]').forEach(el => {
             el.addEventListener('click', () => {
               const id = el.dataset.searchViewPp;
@@ -4520,6 +4584,46 @@
         if (changed) saveState();
       }
 
+      function downloadConfirmedArchivePdf(arch) {
+        if (!window.jspdf) { showToast('PDF engine loading, try again.', 'warning'); return; }
+        const doc = createBrandedPdfDoc(
+          `Confirmed Parcels Archive — ${arch.title}`,
+          formatDisplayDate(arch.date),
+          `REF: LD-CNF-${String(arch.date || TODAY).replace(/-/g, '')}`
+        );
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.text(`Parcels: ${arch.totals.count}   |   Client Fees: KES ${Number(arch.totals.clientFees || 0).toLocaleString()}   |   Rider Fees: KES ${Number(arch.totals.riderFees || 0).toLocaleString()}   |   Total to Rider: KES ${Number(arch.totals.totalToRider || 0).toLocaleString()}`, 14, 38);
+
+        const rows = (arch.items || []).map((it, i) => [
+          i + 1,
+          it.clientName,
+          it.phone || '—',
+          it.destination || '—',
+          it.mode === 'mtaani' ? 'Pick Up Mtaani' : it.mode === 'dispatch' ? 'To Be Dispatched' : 'Pick Up Station',
+          `KES ${Number(it.clientFee || 0).toLocaleString()}`,
+          `KES ${Number(it.riderFee || 0)}`
+        ]);
+        rows.push(['', 'TOTALS', `${arch.totals.count} parcel(s)`, '', '', `KES ${Number(arch.totals.clientFees || 0).toLocaleString()}`, `KES ${Number(arch.totals.riderFees || 0).toLocaleString()}`]);
+
+        doc.autoTable({
+          startY: 43,
+          head: [['#', 'Client', 'Phone', 'Destination', 'Release Option', 'Client Fee', 'Rider Fee']],
+          body: rows,
+          theme: 'grid',
+          headStyles: { fillColor: [3, 105, 161], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 8, textColor: [30, 41, 59], cellPadding: 2.3 },
+          alternateRowStyles: { fillColor: [240, 249, 255] },
+          columnStyles: { 0: { cellWidth: 8, halign: 'center' } }
+        });
+
+        addPdfFooter(doc);
+        doc.save(`LukuDesigns_ConfirmedArchive_${arch.date || TODAY}.pdf`);
+        showToast('Confirmed archive PDF downloaded!', 'success');
+      }
+
       function openConfirmedArchiveModal(arch) {
         openModal(`
           <div class="overflow-hidden">
@@ -4564,10 +4668,29 @@
                   </tbody>
                 </table>
               </div>
+              <div class="flex flex-wrap justify-end gap-2 pt-2">
+                <button type="button" id="ca-share-btn" class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share Summary
+                </button>
+                <button type="button" id="ca-pdf-btn" class="px-4 py-2 rounded-xl grad-btn-manager text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF
+                </button>
+              </div>
             </div>
           </div>
         `, 'max-w-2xl');
         document.getElementById('ca-close').addEventListener('click', closeModal);
+        document.getElementById('ca-pdf-btn').addEventListener('click', () => downloadConfirmedArchivePdf(arch));
+        document.getElementById('ca-share-btn').addEventListener('click', () => {
+          const lines = [
+            `LUKU DESIGNS — CONFIRMED PARCELS (${arch.title})`,
+            `Date: ${formatDisplayDate(arch.date)} | Parcels: ${arch.totals.count}`,
+            `Client Fees: KES ${Number(arch.totals.clientFees || 0).toLocaleString()} | Rider Fees: KES ${Number(arch.totals.riderFees || 0).toLocaleString()} | Total to Rider: KES ${Number(arch.totals.totalToRider || 0).toLocaleString()}`,
+            '----------------------------',
+            ...(arch.items || []).map((it, i) => `${i + 1}. ${it.clientName} (${it.phone || '—'}) — ${it.destination} | ${it.mode === 'mtaani' ? 'Mtaani' : it.mode === 'dispatch' ? 'Dispatch' : 'Station'} | Client: KES ${it.clientFee} | Rider: KES ${it.riderFee}`)
+          ];
+          copyText(lines.join('\n'));
+        });
       }
 
       function renderManagerConfirmedTab() {
@@ -5225,6 +5348,14 @@
       // Init
       updateLoginPinBadges();
       if (window.lucide) lucide.createIcons();
+      const splash = document.getElementById('app-splash');
+      if (splash) {
+        setTimeout(() => {
+          splash.style.opacity = '0';
+          splash.style.pointerEvents = 'none';
+          setTimeout(() => splash.remove(), 320);
+        }, 380);
+      }
     })();
   </script>
 </body>
