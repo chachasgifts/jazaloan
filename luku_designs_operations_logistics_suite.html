@@ -465,9 +465,15 @@
         </button>
       </div>
 
-      <!-- Cloud Sync Status Bar -->
-      <div class="mt-5 max-w-2xl mx-auto">
-        <div class="bg-white/95 backdrop-blur rounded-2xl px-4 py-3 shadow-card border border-blue-100 flex flex-wrap items-center justify-between gap-3">
+      <!-- Collapsible Cloud Sync Toggle & Panel -->
+      <div class="mt-5 max-w-2xl mx-auto flex flex-col items-center">
+        <button type="button" id="btn-toggle-cloud-panel" class="px-3.5 py-1.5 rounded-full bg-white/90 hover:bg-white border border-blue-100 shadow-sm text-xs font-semibold text-slate-600 flex items-center gap-2 transition">
+          <span id="login-cloud-toggle-dot" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
+          <i data-lucide="cloud" class="w-3.5 h-3.5 text-blue-600"></i>
+          <span id="login-cloud-toggle-label">Cloud Sync</span>
+          <i data-lucide="chevron-down" id="login-cloud-chevron" class="w-3.5 h-3.5 text-slate-400 transition-transform"></i>
+        </button>
+        <div id="login-cloud-panel" class="hidden w-full mt-2.5 bg-white/95 backdrop-blur rounded-2xl px-4 py-3 shadow-card border border-blue-100 flex flex-wrap items-center justify-between gap-3 fade-in">
           <div class="flex items-center gap-2.5 min-w-0">
             <span id="login-cloud-dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
             <div class="min-w-0">
@@ -2759,8 +2765,45 @@
         renderActiveView();
       }
 
+      function autoAlignDispatchWithOwner(listObj) {
+        if (!listObj || !Array.isArray(listObj.items)) return false;
+        const recs = state.dispatchReceipts.filter(r => r.date === listObj.date);
+        if (!recs.length) return false;
+        const matchedReceiptIds = new Set();
+        let changed = false;
+        listObj.items.forEach((item) => {
+          let bestRec = null;
+          let bestScore = 0;
+          for (const r of recs) {
+            if (matchedReceiptIds.has(r.id)) continue;
+            const sc = computeDeliveryMatchScore(item.clientName, item.phone, item.destination, r);
+            if (sc > bestScore) { bestScore = sc; bestRec = r; }
+          }
+          if (bestRec && bestScore >= 4) {
+            matchedReceiptIds.add(bestRec.id);
+            if (item.status !== 'dispatched' || item.sacco !== (bestRec.sacco || '') || item.parcelNo !== (bestRec.parcelNo || '')) {
+              item.status = 'dispatched';
+              item.sacco = bestRec.sacco || '';
+              item.parcelNo = bestRec.parcelNo || '';
+              item.failReason = '';
+              changed = true;
+            }
+          } else if (item.status === 'pending') {
+            item.status = 'failed';
+            if (item.priority === 'normal') item.priority = 'high';
+            changed = true;
+          }
+        });
+        if (changed) {
+          listObj.reconciledWith = `Live Synced Dispatch (${listObj.date})`;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+        }
+        return changed;
+      }
+
       function renderOwner(container) {
         const listObj = getActiveOwnerList();
+        if (listObj) autoAlignDispatchWithOwner(listObj);
         const items = listObj ? listObj.items : [];
         const sentCount = items.filter(i => i.status === 'dispatched').length;
         const failedCount = items.filter(i => i.status === 'failed').length;
@@ -3015,17 +3058,6 @@
         }
 
         if (ui.ownerTab === 'reconcile' && listObj) {
-          document.getElementById('btn-upload-dispatch-json').addEventListener('click', () => {
-            document.getElementById('hidden-json-upload').click();
-          });
-          document.getElementById('btn-sync-same-device').addEventListener('click', () => {
-            const recs = state.dispatchReceipts.filter(r => r.date === listObj.date);
-            if (!recs.length) {
-              showToast(`No dispatch receipts found for ${listObj.date}.`, 'warning');
-              return;
-            }
-            reconcileWithReceipts(listObj, recs, `Same-Device Dispatch Log (${listObj.date})`);
-          });
           container.querySelectorAll('[data-quick-reason]').forEach(btn => {
             btn.addEventListener('click', () => {
               const item = listObj.items.find(x => x.id === btn.dataset.itemId);
@@ -3237,20 +3269,17 @@
         const failed = listObj.items.filter(i => i.status === 'failed');
         return `
           <div class="space-y-4">
-            <div class="bg-white rounded-2xl p-5 shadow-card border border-blue-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h3 class="font-bold text-slate-900">Upload Dispatch File to Detect Missed Deliveries</h3>
-                <p class="text-xs text-slate-600 mt-0.5">Upload the tiny <b>.json</b> file sent by Dispatch (100% exact matching) or pull straight from Dispatch logs saved on this phone.</p>
-                ${listObj.reconciledWith ? `<p class="text-xs font-semibold text-blue-700 mt-1.5">Last matched against: ${escapeHtml(listObj.reconciledWith)}</p>` : ''}
+            <div class="bg-white rounded-2xl px-5 py-3.5 shadow-card border border-blue-100 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                  <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                </span>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Live Dispatch Reconciliation Report</h3>
+                  <p class="text-[11px] text-slate-500">Automatically aligned with synced Dispatch receipts for <b>${escapeHtml(listObj.date)}</b>.</p>
+                </div>
               </div>
-              <div class="flex flex-wrap gap-2 shrink-0">
-                <button type="button" id="btn-upload-dispatch-json" class="px-4 py-2.5 rounded-xl grad-btn-owner text-white text-xs font-bold flex items-center gap-1.5">
-                  <i data-lucide="upload" class="w-4 h-4"></i> Upload Dispatch .json
-                </button>
-                <button type="button" id="btn-sync-same-device" class="px-4 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1.5">
-                  <i data-lucide="refresh-cw" class="w-4 h-4"></i> Match This Phone's Dispatch
-                </button>
-              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Auto-Synced</span>
             </div>
 
             <!-- Missed / Action Needed -->
@@ -3261,7 +3290,7 @@
               </div>
               <div class="p-4 space-y-3">
                 ${failed.length === 0
-                  ? `<p class="text-xs text-slate-500 text-center py-4">No missed deliveries flagged yet. Click "Match This Phone's Dispatch" or upload a Dispatch .json file.</p>`
+                  ? `<p class="text-xs text-slate-500 text-center py-4">No missed deliveries for this date. Dispatch receipts align automatically as they are logged.</p>`
                   : failed.map(item => `
                     <div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50/30 space-y-2">
                       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -5710,6 +5739,15 @@
         return merged;
       }
 
+      function maskEmailHalf(email) {
+        if (!email || typeof email !== 'string') return '';
+        const parts = email.split('@');
+        if (parts.length !== 2) return email.slice(0, Math.max(1, Math.ceil(email.length / 2))) + '••••';
+        const [local, domain] = parts;
+        const keep = Math.max(1, Math.floor(local.length / 2));
+        return local.slice(0, keep) + '•'.repeat(Math.max(3, local.length - keep)) + '@' + domain;
+      }
+
       function updateCloudUI() {
         const dotColors = {
           local: 'bg-slate-300',
@@ -5734,10 +5772,15 @@
         const lTitle = document.getElementById('login-cloud-title');
         const lSub = document.getElementById('login-cloud-sub');
         const lBtn = document.getElementById('btn-login-cloud-auth');
+        const tDot = document.getElementById('login-cloud-toggle-dot');
+        const tLbl = document.getElementById('login-cloud-toggle-label');
+        if (tDot) tDot.className = `w-2 h-2 rounded-full shrink-0 ${dotColors[cloud.status] || 'bg-slate-300'}`;
+        if (tLbl) tLbl.textContent = cloud.user ? `Cloud Sync (${labelMap[cloud.status] || 'Synced'})` : 'Cloud Sync';
         if (lDot) lDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotColors[cloud.status] || 'bg-slate-300'}`;
         if (cloud.user) {
+          const maskedEmail = maskEmailHalf(cloud.user.email);
           if (lTitle) lTitle.textContent = cloud.status === 'synced' ? 'Cloud Sync Active' : (cloud.status === 'syncing' ? 'Syncing with Firestore…' : (cloud.status === 'offline' ? 'Offline (Changes Queued)' : 'Cloud Sync Connected'));
-          if (lSub) lSub.textContent = `Signed in as ${cloud.user.email} · Text records sync live across devices (photos stay local).`;
+          if (lSub) lSub.textContent = `Signed in as ${maskedEmail} · Text records sync live across devices (photos stay local).`;
           if (lBtn) {
             lBtn.className = 'px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5';
             lBtn.innerHTML = '<i data-lucide="log-out" class="w-3.5 h-3.5"></i> Sign Out';
@@ -5759,7 +5802,7 @@
         if (sDot) sDot.className = `w-2 h-2 rounded-full inline-block ${dotColors[cloud.status] || 'bg-slate-300'}`;
         if (cloud.user) {
           const timeStr = cloud.lastSyncedAt ? ` · Last synced ${cloud.lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
-          if (sText) sText.textContent = `${cloud.user.email} (${labelMap[cloud.status] || 'Connected'})${timeStr}`;
+          if (sText) sText.textContent = `${maskEmailHalf(cloud.user.email)} (${labelMap[cloud.status] || 'Connected'})${timeStr}`;
           if (sAuth) { sAuth.textContent = 'Sign Out'; sAuth.className = 'px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition'; }
           if (sPush) sPush.classList.remove('hidden');
           if (sPull) sPull.classList.remove('hidden');
@@ -5961,7 +6004,7 @@
                   <div class="w-9 h-9 rounded-xl grad-dispatch text-white flex items-center justify-center"><i data-lucide="cloud-check" class="w-5 h-5"></i></div>
                   <div>
                     <h3 class="text-base font-extrabold text-slate-900">Cloud Sync Active</h3>
-                    <p class="text-[11px] text-slate-500 truncate">${escapeHtml(cloud.user.email)}</p>
+                    <p class="text-[11px] text-slate-500 truncate">${escapeHtml(maskEmailHalf(cloud.user.email))}</p>
                   </div>
                 </div>
                 <button type="button" id="ca-close" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -6066,6 +6109,16 @@
         }
       }
 
+      const toggleCloudPanelBtn = document.getElementById('btn-toggle-cloud-panel');
+      if (toggleCloudPanelBtn) {
+        toggleCloudPanelBtn.addEventListener('click', () => {
+          const panel = document.getElementById('login-cloud-panel');
+          const chev = document.getElementById('login-cloud-chevron');
+          if (!panel) return;
+          const isHidden = panel.classList.toggle('hidden');
+          if (chev) chev.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+        });
+      }
       const loginCloudBtn = document.getElementById('btn-login-cloud-auth');
       if (loginCloudBtn) {
         loginCloudBtn.addEventListener('click', () => {
