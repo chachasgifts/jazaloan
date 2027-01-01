@@ -13,6 +13,9 @@
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -462,6 +465,27 @@
         </button>
       </div>
 
+      <!-- Cloud Sync Status Bar -->
+      <div class="mt-5 max-w-2xl mx-auto">
+        <div class="bg-white/95 backdrop-blur rounded-2xl px-4 py-3 shadow-card border border-blue-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="login-cloud-dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="cloud" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span id="login-cloud-title">Cloud Sync Ready</span>
+              </div>
+              <p id="login-cloud-sub" class="text-[11px] text-slate-500 truncate">Sign in with your Firebase account to sync records across devices (photos stay local).</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="btn-login-cloud-auth" class="px-3.5 py-1.5 rounded-xl grad-btn text-white text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign In to Sync
+            </button>
+          </div>
+        </div>
+      </div>
+
     </main>
     <footer class="py-5 px-4 text-center text-xs font-medium text-slate-500">
       &copy; 2027 <span class="font-bold text-slate-700">Luku Designs</span>. All rights reserved.
@@ -506,6 +530,10 @@
         </nav>
 
         <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="cloud-status-pill" class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-[11px] font-semibold flex items-center gap-1.5 transition" title="Cloud Sync Status — click to manage">
+            <span id="header-cloud-dot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+            <span id="header-cloud-label" class="hidden sm:inline">Local</span>
+          </button>
           <button type="button" id="btn-settings" class="hidden w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 items-center justify-center transition" title="PIN & Data Settings">
             <i data-lucide="settings" class="w-4 h-4"></i>
           </button>
@@ -718,6 +746,7 @@
         } catch (err) {
           showToast('Storage almost full. Try using smaller photos.', 'warning');
         }
+        if (typeof scheduleCloudPush === 'function') scheduleCloudPush();
       }
 
       // ---- Toast & Modal Helpers ----
@@ -981,6 +1010,22 @@
               </button>
             </div>
             <div class="mt-4 pt-4 border-t border-slate-100 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="min-w-0">
+                  <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <span id="settings-cloud-dot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+                    Firestore Cloud Sync (Option A)
+                  </span>
+                  <p id="settings-cloud-status" class="text-[11px] text-slate-500">Not signed in. Records saved locally only.</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" id="btn-set-cloud-auth" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Sign In</button>
+                  <button type="button" id="btn-set-cloud-push" class="hidden px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-semibold transition">Push</button>
+                  <button type="button" id="btn-set-cloud-pull" class="hidden px-2.5 py-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 text-xs font-semibold transition">Pull</button>
+                </div>
+              </div>
+            </div>
+            <div class="mt-4 pt-4 border-t border-slate-100 space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-slate-600">Full Local Backup</span>
                 <div class="flex gap-2">
@@ -993,6 +1038,47 @@
           </div>
         `);
         document.getElementById('set-close').addEventListener('click', closeModal);
+        updateCloudUI();
+        const setCloudAuthBtn = document.getElementById('btn-set-cloud-auth');
+        if (setCloudAuthBtn) {
+          setCloudAuthBtn.addEventListener('click', () => {
+            if (cloud.user) {
+              confirmActionModal({
+                title: 'Sign Out of Cloud Sync?',
+                message: 'Your local copy stays safe on this device, but syncing will pause until you sign in again.',
+                confirmLabel: 'Yes, Sign Out',
+                danger: false,
+                onConfirm: () => cloudSignOut()
+              });
+            } else {
+              openCloudAuthModal();
+            }
+          });
+        }
+        const setCloudPushBtn = document.getElementById('btn-set-cloud-push');
+        if (setCloudPushBtn) {
+          setCloudPushBtn.addEventListener('click', () => {
+            confirmActionModal({
+              title: 'Push Device Data to Cloud?',
+              message: 'This uploads all text records from this device to Firestore (keeping photos local). Other synced devices will update automatically.',
+              confirmLabel: 'Yes, Push Now',
+              danger: false,
+              onConfirm: () => pushStateToCloud(true)
+            });
+          });
+        }
+        const setCloudPullBtn = document.getElementById('btn-set-cloud-pull');
+        if (setCloudPullBtn) {
+          setCloudPullBtn.addEventListener('click', () => {
+            confirmActionModal({
+              title: 'Pull Latest Data from Cloud?',
+              message: 'This refreshes all text records on this device from Firestore while keeping any photos saved on this device.',
+              confirmLabel: 'Yes, Pull Now',
+              danger: false,
+              onConfirm: () => pullStateFromCloud(true)
+            });
+          });
+        }
         document.getElementById('pin-settings-form').addEventListener('submit', (e) => {
           e.preventDefault();
           const pDisp = document.getElementById('set-pin-dispatch').value.trim();
@@ -5561,8 +5647,433 @@
       document.getElementById('btn-logout').addEventListener('click', backToLogin);
       document.getElementById('btn-go-home').addEventListener('click', backToLogin);
 
+      // ---- Firebase Cloud Firestore Sync (Option A: Text records synced, photos local) ----
+      const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyD18NHqmBFaXURNeDWtm4mmVBemGNSj0W0",
+        authDomain: "luku-designs-ops.firebaseapp.com",
+        projectId: "luku-designs-ops",
+        storageBucket: "luku-designs-ops.firebasestorage.app",
+        messagingSenderId: "906253001345",
+        appId: "1:906253001345:web:f93d049232080accbce380"
+      };
+      const CLOUD_COLLECTION = 'luku_designs';
+      const CLOUD_DOC_ID = 'main_state';
+      const DEVICE_WRITE_PREFIX = uid('dev');
+
+      const cloud = {
+        ready: false,
+        auth: null,
+        db: null,
+        user: null,
+        status: 'local', // 'local' | 'syncing' | 'synced' | 'offline' | 'error'
+        lastError: '',
+        lastSyncedAt: null,
+        unsub: null,
+        pushTimer: null,
+        suppressRemoteOnce: false,
+        lastWriteId: '',
+        pendingRemoteState: null
+      };
+
+      function stripPhotosForCloud(src) {
+        const clone = JSON.parse(JSON.stringify(src));
+        if (Array.isArray(clone.dispatchReceipts)) {
+          clone.dispatchReceipts = clone.dispatchReceipts.map(r => {
+            const copy = { ...r };
+            if (copy.imageData) { copy.imageData = ''; }
+            return copy;
+          });
+        }
+        if (Array.isArray(clone.packedParcels)) {
+          clone.packedParcels = clone.packedParcels.map(p => {
+            const copy = { ...p };
+            if (copy.photoData) { copy.photoData = ''; }
+            return copy;
+          });
+        }
+        return clone;
+      }
+
+      function mergeCloudWithLocalPhotos(cloudData, localSrc) {
+        const merged = { ...getDefaultState(), ...cloudData };
+        const localReceiptsById = new Map();
+        if (localSrc && Array.isArray(localSrc.dispatchReceipts)) {
+          localSrc.dispatchReceipts.forEach(r => {
+            if (r && r.id && r.imageData) localReceiptsById.set(r.id, r.imageData);
+          });
+        }
+        if (Array.isArray(merged.dispatchReceipts)) {
+          merged.dispatchReceipts = merged.dispatchReceipts.map(r => ({
+            ...r,
+            imageData: r.imageData || localReceiptsById.get(r.id) || ''
+          }));
+        }
+        const localPackedById = new Map();
+        if (localSrc && Array.isArray(localSrc.packedParcels)) {
+          localSrc.packedParcels.forEach(p => {
+            if (p && p.id && p.photoData) localPackedById.set(p.id, p.photoData);
+          });
+        }
+        if (Array.isArray(merged.packedParcels)) {
+          merged.packedParcels = merged.packedParcels.map(p => ({
+            ...p,
+            photoData: p.photoData || localPackedById.get(p.id) || ''
+          }));
+        }
+        if (!merged.confirmedMeta || typeof merged.confirmedMeta !== 'object') merged.confirmedMeta = {};
+        if (!Array.isArray(merged.ownerLists)) merged.ownerLists = [];
+        if (!Array.isArray(merged.shopLogs)) merged.shopLogs = [];
+        if (!Array.isArray(merged.deliveredParcels)) merged.deliveredParcels = [];
+        if (!Array.isArray(merged.dailySales)) merged.dailySales = [];
+        if (!Array.isArray(merged.expenses)) merged.expenses = [];
+        if (!Array.isArray(merged.confirmedArchive)) merged.confirmedArchive = [];
+        if (!Array.isArray(merged.manualClients)) merged.manualClients = [];
+        if (Array.isArray(merged.categories)) {
+          merged.categories.forEach(c => {
+            if (typeof c.price === 'undefined') c.price = (c.id === 'cat_jumpsuit' || /jumpsuit/i.test(c.name)) ? 250 : 0;
+          });
+        }
+        delete merged._updatedAt;
+        delete merged._writeId;
+        delete merged._updatedBy;
+        return merged;
+      }
+
+      function updateCloudUI() {
+        const dotColors = {
+          local: 'bg-slate-300',
+          syncing: 'bg-sky-400 animate-pulse',
+          synced: 'bg-emerald-400',
+          offline: 'bg-amber-400',
+          error: 'bg-rose-400'
+        };
+        const labelMap = {
+          local: 'Local',
+          syncing: 'Syncing…',
+          synced: 'Synced',
+          offline: 'Offline',
+          error: 'Sync Err'
+        };
+        const hDot = document.getElementById('header-cloud-dot');
+        const hLbl = document.getElementById('header-cloud-label');
+        if (hDot) hDot.className = `w-2 h-2 rounded-full ${dotColors[cloud.status] || 'bg-slate-300'}`;
+        if (hLbl) hLbl.textContent = cloud.user ? (labelMap[cloud.status] || 'Synced') : 'Local';
+
+        const lDot = document.getElementById('login-cloud-dot');
+        const lTitle = document.getElementById('login-cloud-title');
+        const lSub = document.getElementById('login-cloud-sub');
+        const lBtn = document.getElementById('btn-login-cloud-auth');
+        if (lDot) lDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotColors[cloud.status] || 'bg-slate-300'}`;
+        if (cloud.user) {
+          if (lTitle) lTitle.textContent = cloud.status === 'synced' ? 'Cloud Sync Active' : (cloud.status === 'syncing' ? 'Syncing with Firestore…' : (cloud.status === 'offline' ? 'Offline (Changes Queued)' : 'Cloud Sync Connected'));
+          if (lSub) lSub.textContent = `Signed in as ${cloud.user.email} · Text records sync live across devices (photos stay local).`;
+          if (lBtn) {
+            lBtn.className = 'px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5';
+            lBtn.innerHTML = '<i data-lucide="log-out" class="w-3.5 h-3.5"></i> Sign Out';
+          }
+        } else {
+          if (lTitle) lTitle.textContent = 'Cloud Sync Ready';
+          if (lSub) lSub.textContent = 'Sign in with your Firebase account to sync records across devices (photos stay local).';
+          if (lBtn) {
+            lBtn.className = 'px-3.5 py-1.5 rounded-xl grad-btn text-white text-xs font-semibold flex items-center gap-1.5';
+            lBtn.innerHTML = '<i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign In to Sync';
+          }
+        }
+
+        const sDot = document.getElementById('settings-cloud-dot');
+        const sText = document.getElementById('settings-cloud-status');
+        const sAuth = document.getElementById('btn-set-cloud-auth');
+        const sPush = document.getElementById('btn-set-cloud-push');
+        const sPull = document.getElementById('btn-set-cloud-pull');
+        if (sDot) sDot.className = `w-2 h-2 rounded-full inline-block ${dotColors[cloud.status] || 'bg-slate-300'}`;
+        if (cloud.user) {
+          const timeStr = cloud.lastSyncedAt ? ` · Last synced ${cloud.lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+          if (sText) sText.textContent = `${cloud.user.email} (${labelMap[cloud.status] || 'Connected'})${timeStr}`;
+          if (sAuth) { sAuth.textContent = 'Sign Out'; sAuth.className = 'px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition'; }
+          if (sPush) sPush.classList.remove('hidden');
+          if (sPull) sPull.classList.remove('hidden');
+        } else {
+          if (sText) sText.textContent = 'Not signed in. Records saved locally only.';
+          if (sAuth) { sAuth.textContent = 'Sign In'; sAuth.className = 'px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition'; }
+          if (sPush) sPush.classList.add('hidden');
+          if (sPull) sPull.classList.add('hidden');
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function scheduleCloudPush() {
+        if (!cloud.ready || !cloud.user || !cloud.db) return;
+        clearTimeout(cloud.pushTimer);
+        cloud.status = navigator.onLine ? 'syncing' : 'offline';
+        updateCloudUI();
+        cloud.pushTimer = setTimeout(() => {
+          pushStateToCloud(false);
+        }, 700);
+      }
+
+      async function pushStateToCloud(manual = false) {
+        if (!cloud.ready || !cloud.user || !cloud.db) return;
+        try {
+          cloud.status = navigator.onLine ? 'syncing' : 'offline';
+          updateCloudUI();
+          const writeId = `${DEVICE_WRITE_PREFIX}_${Date.now()}`;
+          cloud.lastWriteId = writeId;
+          const payload = stripPhotosForCloud(state);
+          payload._updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+          payload._writeId = writeId;
+          payload._updatedBy = cloud.user.email || 'user';
+          await cloud.db.collection(CLOUD_COLLECTION).doc(CLOUD_DOC_ID).set(payload, { merge: false });
+          cloud.status = 'synced';
+          cloud.lastSyncedAt = new Date();
+          cloud.lastError = '';
+          updateCloudUI();
+          if (manual) showToast('Synced all records to Firestore!', 'success');
+        } catch (err) {
+          console.error('Firestore push error:', err);
+          cloud.status = navigator.onLine ? 'error' : 'offline';
+          cloud.lastError = err && err.message ? err.message : 'Sync failed';
+          updateCloudUI();
+          if (manual) showToast(`Cloud sync failed: ${cloud.lastError}`, 'error');
+        }
+      }
+
+      async function pullStateFromCloud(manual = false) {
+        if (!cloud.ready || !cloud.user || !cloud.db) return;
+        try {
+          cloud.status = 'syncing';
+          updateCloudUI();
+          const snap = await cloud.db.collection(CLOUD_COLLECTION).doc(CLOUD_DOC_ID).get();
+          if (!snap.exists) {
+            await pushStateToCloud(false);
+            if (manual) showToast('Created initial cloud backup from this device!', 'success');
+            return;
+          }
+          const merged = mergeCloudWithLocalPhotos(snap.data(), state);
+          state = merged;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          if (state.ownerLists.length > 0 && !state.ownerLists.some(l => l.id === ui.ownerListId)) {
+            const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
+            ui.ownerListId = sorted[0].id;
+          }
+          cloud.status = 'synced';
+          cloud.lastSyncedAt = new Date();
+          updateCloudUI();
+          updateLoginPinBadges();
+          if (ui.activeRole) renderActiveView();
+          if (manual) showToast('Updated from Firestore (local photos preserved)!', 'success');
+        } catch (err) {
+          console.error('Firestore pull error:', err);
+          cloud.status = navigator.onLine ? 'error' : 'offline';
+          updateCloudUI();
+          if (manual) showToast(`Could not pull from cloud: ${err.message || err}`, 'error');
+        }
+      }
+
+      function applyRemoteState(remoteData) {
+        const merged = mergeCloudWithLocalPhotos(remoteData, state);
+        state = merged;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {}
+        if (state.ownerLists.length > 0 && !state.ownerLists.some(l => l.id === ui.ownerListId)) {
+          const sorted = [...state.ownerLists].sort((a, b) => b.date.localeCompare(a.date));
+          ui.ownerListId = sorted[0].id;
+        }
+        cloud.status = 'synced';
+        cloud.lastSyncedAt = new Date();
+        updateCloudUI();
+        updateLoginPinBadges();
+        const activeTag = document.activeElement && document.activeElement.tagName;
+        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+        if (ui.activeRole && !isTyping) {
+          renderActiveView();
+        }
+      }
+
+      function startCloudListener() {
+        if (cloud.unsub) { cloud.unsub(); cloud.unsub = null; }
+        if (!cloud.ready || !cloud.user || !cloud.db) return;
+        const ref = cloud.db.collection(CLOUD_COLLECTION).doc(CLOUD_DOC_ID);
+        cloud.unsub = ref.onSnapshot((snap) => {
+          if (!snap.exists) {
+            // First device ever connecting: seed Firestore with local records
+            pushStateToCloud(false);
+            return;
+          }
+          if (snap.metadata && snap.metadata.hasPendingWrites) return;
+          const data = snap.data();
+          if (data && data._writeId && data._writeId === cloud.lastWriteId) {
+            cloud.status = 'synced';
+            cloud.lastSyncedAt = new Date();
+            updateCloudUI();
+            return;
+          }
+          applyRemoteState(data);
+        }, (err) => {
+          console.error('Firestore listener error:', err);
+          cloud.status = navigator.onLine ? 'error' : 'offline';
+          cloud.lastError = err && err.message ? err.message : 'Listener error';
+          updateCloudUI();
+        });
+      }
+
+      function stopCloudListener() {
+        if (cloud.unsub) { cloud.unsub(); cloud.unsub = null; }
+        clearTimeout(cloud.pushTimer);
+      }
+
+      async function cloudSignOut() {
+        if (!cloud.auth) return;
+        stopCloudListener();
+        await cloud.auth.signOut();
+        cloud.user = null;
+        cloud.status = 'local';
+        updateCloudUI();
+        showToast('Signed out of Cloud Sync. Local data kept.', 'info');
+      }
+
+      function openCloudAuthModal() {
+        if (!cloud.ready) {
+          showToast('Cloud Sync is still loading. Try again in a moment.', 'warning');
+          return;
+        }
+        if (cloud.user) {
+          openModal(`
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                  <div class="w-9 h-9 rounded-xl grad-dispatch text-white flex items-center justify-center"><i data-lucide="cloud-check" class="w-5 h-5"></i></div>
+                  <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Cloud Sync Active</h3>
+                    <p class="text-[11px] text-slate-500 truncate">${escapeHtml(cloud.user.email)}</p>
+                  </div>
+                </div>
+                <button type="button" id="ca-close" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <p class="text-xs text-slate-600 mb-4">All text records (sales, stock, packed parcels, delivery lists, expenses, archives) sync live across signed-in devices. Photos remain saved locally on each device.</p>
+              <div class="grid grid-cols-2 gap-2 mb-3">
+                <button type="button" id="ca-push" class="py-2.5 px-3 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold flex items-center justify-center gap-1.5"><i data-lucide="upload-cloud" class="w-4 h-4"></i> Push to Cloud</button>
+                <button type="button" id="ca-pull" class="py-2.5 px-3 rounded-xl bg-cyan-50 text-cyan-800 text-xs font-bold flex items-center justify-center gap-1.5"><i data-lucide="download-cloud" class="w-4 h-4"></i> Pull Latest</button>
+              </div>
+              <button type="button" id="ca-signout" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Sign Out of Cloud Sync</button>
+            </div>
+          `, 'max-w-sm');
+          document.getElementById('ca-close').addEventListener('click', closeModal);
+          document.getElementById('ca-push').addEventListener('click', () => { closeModal(); pushStateToCloud(true); });
+          document.getElementById('ca-pull').addEventListener('click', () => { closeModal(); pullStateFromCloud(true); });
+          document.getElementById('ca-signout').addEventListener('click', () => { closeModal(); cloudSignOut(); });
+          return;
+        }
+        openModal(`
+          <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <div class="w-9 h-9 rounded-xl grad-dispatch text-white flex items-center justify-center"><i data-lucide="cloud" class="w-5 h-5"></i></div>
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">Sign In to Cloud Sync</h3>
+                  <p class="text-[11px] text-slate-500">Firebase Firestore · Luku Designs</p>
+                </div>
+              </div>
+              <button type="button" id="ca-close" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <p class="text-xs text-slate-600 mb-4">Use the email &amp; password you added under <strong>Authentication → Users</strong> in Firebase.</p>
+            <form id="ca-form" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                <input type="email" id="ca-email" required class="input-clean" placeholder="you@example.com" autocomplete="email" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+                <input type="password" id="ca-password" required class="input-clean" placeholder="••••••••" autocomplete="current-password" />
+              </div>
+              <p id="ca-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+              <button type="submit" id="ca-submit" class="w-full py-2.5 rounded-xl grad-btn text-white font-semibold text-sm">Sign In &amp; Enable Live Sync</button>
+            </form>
+          </div>
+        `, 'max-w-sm');
+        document.getElementById('ca-close').addEventListener('click', closeModal);
+        document.getElementById('ca-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const email = document.getElementById('ca-email').value.trim();
+          const pass = document.getElementById('ca-password').value;
+          const errEl = document.getElementById('ca-error');
+          const subBtn = document.getElementById('ca-submit');
+          errEl.classList.add('hidden');
+          subBtn.disabled = true;
+          subBtn.textContent = 'Signing in…';
+          try {
+            await cloud.auth.signInWithEmailAndPassword(email, pass);
+            closeModal();
+            showToast('Cloud Sync connected!', 'success');
+          } catch (err) {
+            errEl.textContent = err && err.message ? err.message : 'Sign-in failed. Check email and password.';
+            errEl.classList.remove('hidden');
+            subBtn.disabled = false;
+            subBtn.textContent = 'Sign In & Enable Live Sync';
+          }
+        });
+      }
+
+      function initFirebaseCloud(attempts = 0) {
+        if (!window.firebase || !firebase.auth || !firebase.firestore) {
+          if (attempts < 40) setTimeout(() => initFirebaseCloud(attempts + 1), 150);
+          return;
+        }
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+          cloud.auth = firebase.auth();
+          cloud.db = firebase.firestore();
+          cloud.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+          cloud.ready = true;
+          cloud.auth.onAuthStateChanged((user) => {
+            cloud.user = user || null;
+            if (user) {
+              cloud.status = navigator.onLine ? 'syncing' : 'offline';
+              updateCloudUI();
+              startCloudListener();
+            } else {
+              stopCloudListener();
+              cloud.status = 'local';
+              updateCloudUI();
+            }
+          });
+          window.addEventListener('online', () => {
+            if (cloud.user) { cloud.status = 'synced'; updateCloudUI(); }
+          });
+          window.addEventListener('offline', () => {
+            if (cloud.user) { cloud.status = 'offline'; updateCloudUI(); }
+          });
+        } catch (err) {
+          console.error('Firebase init error:', err);
+          cloud.status = 'error';
+          updateCloudUI();
+        }
+      }
+
+      const loginCloudBtn = document.getElementById('btn-login-cloud-auth');
+      if (loginCloudBtn) {
+        loginCloudBtn.addEventListener('click', () => {
+          if (cloud.user) {
+            confirmActionModal({
+              title: 'Sign Out of Cloud Sync?',
+              message: 'Your local copy stays safe on this device, but syncing will pause until you sign in again.',
+              confirmLabel: 'Yes, Sign Out',
+              danger: false,
+              onConfirm: () => cloudSignOut()
+            });
+          } else {
+            openCloudAuthModal();
+          }
+        });
+      }
+      const headerCloudPill = document.getElementById('cloud-status-pill');
+      if (headerCloudPill) {
+        headerCloudPill.addEventListener('click', openCloudAuthModal);
+      }
+
       // Init
       updateLoginPinBadges();
+      initFirebaseCloud();
       if (window.lucide) lucide.createIcons();
       const splash = document.getElementById('app-splash');
       if (splash) {
