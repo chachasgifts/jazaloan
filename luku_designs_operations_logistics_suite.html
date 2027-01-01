@@ -314,6 +314,7 @@
 
   <!-- Hidden file input for Owner uploading Dispatch JSON -->
   <input type="file" id="hidden-json-upload" accept=".json,application/json" class="hidden" />
+  <input type="file" id="hidden-full-backup-upload" accept=".json,application/json" class="hidden" />
 
   <script>
     (() => {
@@ -443,7 +444,11 @@
         salePickerQty: '',
         saleEditingIdx: -1,
         finPeriod: 'weekly',
-        finRefDate: TODAY
+        finRefDate: TODAY,
+        dispatchPage: 'entry',
+        packedDraftPhoto: '',
+        packedDraftShelf: 'Shelf A1',
+        packedDraftColor: 'Blue'
       };
 
       // Pick latest owner list on init
@@ -746,6 +751,7 @@
                 <span class="text-xs font-semibold text-slate-600">Full Local Backup</span>
                 <div class="flex gap-2">
                   <button type="button" id="btn-export-all" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Export JSON</button>
+                  <button type="button" id="btn-import-all" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition">Import JSON</button>
                   <button type="button" id="btn-reset-demo" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">Clear All Data</button>
                 </div>
               </div>
@@ -786,6 +792,20 @@
           finBtn.addEventListener('click', () => {
             closeModal();
             enterRole('financials');
+          });
+        }
+        const impBtn = document.getElementById('btn-import-all');
+        if (impBtn) {
+          impBtn.addEventListener('click', () => {
+            confirmActionModal({
+              title: 'Import Full System Backup?',
+              message: 'Uploading a backup JSON file will OVERRIDE ALL existing business data on this device. Continue to pick your file?',
+              confirmLabel: 'Yes, Choose JSON File',
+              danger: true,
+              onConfirm: () => {
+                document.getElementById('hidden-full-backup-upload').click();
+              }
+            });
           });
         }
         document.getElementById('btn-export-all').addEventListener('click', () => {
@@ -1164,10 +1184,7 @@
       function setOcrProgress(pct, label) {
         ui.dispatchDraft.scanProgress = pct;
         ui.dispatchDraft.scanStatus = label;
-        const bar = document.getElementById('ocr-bar');
-        const txt = document.getElementById('ocr-status-txt');
-        if (bar) bar.style.width = pct + '%';
-        if (txt) txt.textContent = label;
+        
       }
 
       async function runOcrScan(imageDataUrl) {
@@ -1793,497 +1810,491 @@
       // ================================================================
       // PORTAL 1: DISPATCH TEAM
       // ================================================================
+      const SHELF_OPTIONS = ['Shelf A1', 'Shelf A2', 'Shelf B1', 'Shelf B2', 'Shelf C1', 'Shelf C2', 'Rack 1', 'Rack 2', 'Counter'];
+      const PACKAGING_COLORS = [
+        { name: 'Blue', hex: '#2563eb' },
+        { name: 'White', hex: '#f8fafc' },
+        { name: 'Black', hex: '#0f172a' },
+        { name: 'Pink', hex: '#ec4899' },
+        { name: 'Clear', hex: '#cbd5e1' },
+        { name: 'Brown', hex: '#92400e' },
+        { name: 'Green', hex: '#16a34a' },
+        { name: 'Yellow', hex: '#eab308' },
+        { name: 'Purple', hex: '#9333ea' },
+        { name: 'Red', hex: '#dc2626' },
+        { name: 'Gold', hex: '#ca8a04' }
+      ];
+
+      function colorHex(name) {
+        const hit = PACKAGING_COLORS.find(c => c.name.toLowerCase() === String(name || '').toLowerCase());
+        return hit ? hit.hex : '#94a3b8';
+      }
+
+      async function shareSingleReceiptWhatsApp(receipt) {
+        const client = receipt.manualClient || receipt.clientName || 'Client';
+        const dest = receipt.manualDest || receipt.destination || '—';
+        const sacco = receipt.sacco || 'Courier';
+        const msg = `Hello ${client}, your Luku Designs parcel has been dispatched via ${sacco} to ${dest}. (${formatDisplayDate(receipt.date)})`;
+        const blob = await stampReceiptImageBlob(receipt);
+        // Try native Web Share with image file on mobile first (opens WhatsApp directly with the photo!)
+        if (blob && navigator.canShare) {
+          try {
+            const file = new File([blob], `LukuDesigns_${client.replace(/[^a-zA-Z0-9]+/g, '_')}.jpg`, { type: 'image/jpeg' });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ title: `Luku Designs Receipt — ${client}`, text: msg, files: [file] });
+              return;
+            }
+          } catch (e) {
+            if (e && e.name === 'AbortError') return;
+          }
+        }
+        // Fallback: download tagged photo + open WhatsApp chat
+        if (blob) {
+          await downloadSingleTaggedReceipt(receipt);
+        }
+        const rawPhone = String(receipt.phone || '').replace(/[^\d]/g, '');
+        const waPhone = rawPhone.length >= 9 ? (rawPhone.startsWith('0') ? '254' + rawPhone.slice(1) : rawPhone) : '';
+        const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        window.open(waUrl, '_blank', 'noopener');
+        showToast('Tagged photo ready — attach & send on WhatsApp!', 'success');
+      }
+
+      function openPackedDetailModal(p, isArchived = false) {
+        const age = getParcelAgeInfo(p.date);
+        const shelf = p.shelf || 'Not assigned';
+        const pkgColor = p.pkgColor || 'Not specified';
+        const hex = colorHex(pkgColor);
+        openModal(`
+          <div class="overflow-hidden">
+            <div class="grad-manager text-white p-5 flex items-center justify-between">
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-cyan-100">Packed Parcel Details</p>
+                <h3 class="text-lg font-extrabold">${escapeHtml(p.tiktokName || p.clientName)}</h3>
+              </div>
+              <button type="button" id="ppd-close" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="p-5 space-y-4">
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <p class="text-slate-500 font-semibold">Client's Number</p>
+                  <p class="font-mono font-bold text-slate-900 mt-0.5">${escapeHtml(p.phone || p.clientName || '—')}</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <p class="text-slate-500 font-semibold">Pieces & Date Packed</p>
+                  <p class="font-bold text-slate-900 mt-0.5">${p.pieces} pcs • ${escapeHtml(p.date)}</p>
+                </div>
+                <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                  <p class="text-blue-700 font-semibold">Shelf Location</p>
+                  <p class="font-extrabold text-blue-900 mt-0.5 flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5"></i> ${escapeHtml(shelf)}</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <p class="text-slate-500 font-semibold">Packaging Colour</p>
+                  <p class="font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
+                    <span class="w-3.5 h-3.5 rounded-full border border-slate-300 inline-block" style="background:${hex}"></span>
+                    ${escapeHtml(pkgColor)}
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                <span class="font-semibold text-slate-600">Status</span>
+                ${isArchived
+                  ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Delivered ${escapeHtml(p.deliveredDate || '')}</span>`
+                  : `<span class="px-2 py-0.5 rounded-full font-bold ${age.badgeCls}">${escapeHtml(age.label)}</span>`}
+              </div>
+              ${p.photoData
+                ? `<div class="rounded-xl overflow-hidden border border-blue-100 bg-slate-50">
+                     <img src="${p.photoData}" alt="Packed parcel" class="w-full max-h-72 object-contain" />
+                     <div class="p-2.5 flex justify-end bg-white border-t border-slate-100">
+                       <a href="${p.photoData}" download="LukuDesigns_Packed_${escapeHtml((p.tiktokName || 'parcel').replace(/[^a-zA-Z0-9]/g, '_'))}.jpg" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold inline-flex items-center gap-1">
+                         <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Photo
+                       </a>
+                     </div>
+                   </div>`
+                : `<div class="rounded-xl border-2 border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">No photo attached when packing this parcel.</div>`}
+            </div>
+          </div>
+        `, 'max-w-md');
+        document.getElementById('ppd-close').addEventListener('click', closeModal);
+      }
+
+      // Minimal, Multi-Page Dispatch Team Console
       function renderDispatch(container) {
         const d = ui.dispatchDraft;
         const allDates = [...new Set([TODAY, ui.dispatchDate, ...state.dispatchReceipts.map(r => r.date)])].sort((a, b) => b.localeCompare(a));
         const dateReceipts = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+        const photosForDate = dateReceipts.filter(r => r.imageData);
+        const totalCameraPhotos = state.dispatchReceipts.filter(r => r.imageData).length;
+        const totalScanned = state.dispatchReceipts.filter(r => r.rawOcr).length;
         const uniqueSaccos = [...new Set(dateReceipts.map(r => r.sacco).filter(Boolean))];
+        const page = ui.dispatchPage || 'entry';
 
         container.innerHTML = `
-          <div class="space-y-5">
-            <!-- Quick-Jump Pills (Desktop & Mobile) -->
-            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-              <button type="button" data-jump="sec-dispatch-scanner" class="px-3.5 py-2 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-blue-800 text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-sm">
-                <i data-lucide="camera" class="w-3.5 h-3.5"></i> Scan Receipt
-              </button>
-              <button type="button" data-jump="sec-dispatch-report" class="px-3.5 py-2 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-blue-800 text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-sm">
-                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Report (${dateReceipts.length})
-              </button>
-              <button type="button" data-jump="sec-dispatch-photos" class="px-3.5 py-2 rounded-xl grad-dispatch text-white text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-sm">
-                <i data-lucide="images" class="w-3.5 h-3.5"></i> Saved Photos & ZIP (${dateReceipts.filter(r => r.imageData).length})
-              </button>
-            </div>
-
-            <!-- Stats Strip -->
+          <div class="space-y-4">
+            <!-- Minimal 4 KPIs -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Selected Date</p>
-                <p class="text-sm sm:text-base font-bold text-slate-900 mt-1 truncate">${escapeHtml(formatDisplayDate(ui.dispatchDate))}</p>
+              <div class="bg-white rounded-2xl p-3.5 shadow-card border border-blue-100">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Selected Date</p>
+                <p class="text-xs sm:text-sm font-bold text-slate-900 mt-1 truncate">${escapeHtml(formatDisplayDate(ui.dispatchDate))}</p>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Parcels Logged</p>
-                <p class="text-2xl font-extrabold text-blue-700 mt-0.5">${dateReceipts.length}</p>
+              <div class="bg-white rounded-2xl p-3.5 shadow-card border border-blue-100">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Scanned Receipts</p>
+                <p class="text-xl font-extrabold text-blue-700 mt-0.5">${totalScanned}</p>
+                <p class="text-[10px] text-amber-600 font-semibold">Auto-Scan Coming Soon</p>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Saccos Used</p>
-                <p class="text-2xl font-extrabold text-sky-600 mt-0.5">${uniqueSaccos.length}</p>
+              <div class="bg-white rounded-2xl p-3.5 shadow-card border border-blue-100">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Saccos Used</p>
+                <p class="text-xl font-extrabold text-sky-600 mt-0.5">${uniqueSaccos.length}</p>
               </div>
-              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">All-Time Receipts</p>
-                <p class="text-2xl font-extrabold text-slate-800 mt-0.5">${state.dispatchReceipts.length}</p>
+              <div class="bg-white rounded-2xl p-3.5 shadow-card border border-blue-100">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Receipts Taken</p>
+                <p class="text-xl font-extrabold text-slate-900 mt-0.5">${totalCameraPhotos}</p>
               </div>
             </div>
 
-            <!-- Receipt Scanner + Manual Override Form -->
-            <section id="sec-dispatch-scanner" class="bg-white scroll-mt-20 rounded-2xl shadow-card border border-blue-100 overflow-hidden">
-              <div class="px-5 py-3.5 bg-gradient-to-r from-blue-50 to-sky-50 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <div class="w-8 h-8 rounded-lg grad-dispatch text-white flex items-center justify-center">
-                    <i data-lucide="camera" class="w-4 h-4"></i>
-                  </div>
+            <!-- Minimal Sub-Page Navigation Cards (Hover effects!) -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <button type="button" data-dpage="entry" class="hover-lift px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${page === 'entry' ? 'grad-dispatch text-white shadow-md' : 'bg-white text-slate-700 border border-blue-100 hover:bg-blue-50'}">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i> Dispatch Entry
+              </button>
+              <button type="button" data-dpage="report" class="hover-lift px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${page === 'report' ? 'grad-dispatch text-white shadow-md' : 'bg-white text-slate-700 border border-blue-100 hover:bg-blue-50'}">
+                <i data-lucide="file-text" class="w-4 h-4"></i> Daily Report (${dateReceipts.length})
+              </button>
+              <button type="button" data-dpage="photos" class="hover-lift px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${page === 'photos' ? 'grad-dispatch text-white shadow-md' : 'bg-white text-slate-700 border border-blue-100 hover:bg-blue-50'}">
+                <i data-lucide="images" class="w-4 h-4"></i> Saved Receipts (${photosForDate.length})
+              </button>
+              <button type="button" data-dpage="autoscan" class="hover-lift px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${page === 'autoscan' ? 'bg-slate-900 text-white shadow-md' : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'}">
+                <i data-lucide="scan-line" class="w-4 h-4"></i> Auto-Scan
+              </button>
+            </div>
+
+            ${page === 'entry' ? `
+              <!-- MAIN MINIMAL DISPLAY: Dispatch Confirmation Inputs First! -->
+              <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden max-w-2xl mx-auto">
+                <div class="px-5 py-3.5 bg-gradient-to-r from-blue-600 to-sky-500 text-white flex items-center justify-between">
                   <div>
-                    <h2 class="text-sm sm:text-base font-bold text-slate-900">${d.editingId ? 'Edit Receipt Entry' : 'Scan Sacco Receipt & Add Dispatch Details'}</h2>
-                    <p class="text-[11px] text-slate-600">Upload a receipt photo for OCR auto-scan, then verify or override the details beside it.</p>
+                    <h2 class="text-sm sm:text-base font-bold">${d.editingId ? 'Edit Dispatch Entry' : 'Dispatch Confirmation Entry'}</h2>
+                    <p class="text-[11px] text-sky-100">Enter Sacco & client details, snap the receipt, and save.</p>
                   </div>
-                </div>
-                ${d.editingId ? `<button type="button" id="btn-cancel-edit-dispatch" class="text-xs font-semibold text-rose-600 hover:underline">Cancel Edit</button>` : ''}
-              </div>
-
-              <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <!-- Left: Photo Upload & OCR Preview -->
-                <div class="lg:col-span-5 flex flex-col gap-3">
-                  <div class="border-2 border-dashed border-blue-200 bg-blue-50/40 rounded-2xl p-4 flex flex-col items-center justify-center text-center min-h-[200px] gap-3">
-                    <input type="file" id="dispatch-camera-input" accept="image/*" capture="environment" class="hidden" />
-                    <input type="file" id="dispatch-gallery-input" accept="image/*" class="hidden" />
-                    ${d.imageData
-                      ? `<img src="${d.imageData}" alt="Receipt preview" class="max-h-56 w-auto rounded-xl shadow-sm object-contain" />`
-                      : `<div class="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center">
-                           <i data-lucide="scan-line" class="w-6 h-6"></i>
-                         </div>
-                         <div>
-                           <p class="text-sm font-bold text-slate-800">Take Photo or Upload Receipt</p>
-                           <p class="text-xs text-slate-500 mt-0.5">Handles tilted, sideways & blurry receipts automatically</p>
-                         </div>`
-                    }
-                    <div class="flex flex-wrap items-center justify-center gap-2 w-full">
-                      <label for="dispatch-camera-input" class="cursor-pointer px-3.5 py-2 rounded-xl grad-dispatch text-white text-xs font-bold flex items-center gap-1.5 shadow-sm hover:brightness-105 transition">
-                        <i data-lucide="camera" class="w-3.5 h-3.5"></i> Take Photo
-                      </label>
-                      <label for="dispatch-gallery-input" class="cursor-pointer px-3.5 py-2 rounded-xl bg-white border border-blue-300 hover:bg-blue-50 text-blue-800 text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
-                        <i data-lucide="image-plus" class="w-3.5 h-3.5"></i> Upload from Phone
-                      </label>
-                      ${d.imageData ? `
-                        <button type="button" id="btn-rotate-receipt" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1 transition" title="Rotate 90° and re-scan">
-                          <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> Rotate 90°
-                        </button>
-                      ` : ''}
-                    </div>
-                  </div>
-
-                  ${d.scanning || d.scanStatus ? `
-                    <div class="bg-slate-50 border border-blue-100 rounded-xl p-3">
-                      <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1.5">
-                        <span id="ocr-status-txt">${escapeHtml(d.scanStatus)}</span>
-                        <span>${d.scanProgress}%</span>
-                      </div>
-                      <div class="w-full h-2 bg-blue-100 rounded-full overflow-hidden">
-                        <div id="ocr-bar" class="h-full grad-dispatch transition-all duration-200" style="width:${d.scanProgress}%"></div>
-                      </div>
-                    </div>
-                  ` : ''}
-
-                  ${d.rawOcr ? `
-                    <details class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
-                      <summary class="cursor-pointer font-semibold text-slate-700">View raw OCR text</summary>
-                      <pre class="mt-2 whitespace-pre-wrap text-[11px] text-slate-600 font-mono max-h-32 overflow-y-auto">${escapeHtml(d.rawOcr)}</pre>
-                    </details>
-                  ` : ''}
+                  ${d.editingId ? `<button type="button" id="btn-cancel-edit-dispatch" class="text-xs font-bold bg-white/20 px-2.5 py-1 rounded-lg">Cancel</button>` : ''}
                 </div>
 
-                <!-- Right: Smart Extracted Fields + Dispatch Guy's 2 Inputs -->
-                <form id="dispatch-entry-form" class="lg:col-span-7 space-y-3.5">
+                <form id="dispatch-entry-form" class="p-5 space-y-4">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">1. Sacco / Courier Used *</label>
+                    <input type="text" id="d-sacco" list="sacco-suggestions" value="${escapeHtml(d.sacco)}" class="input-clean" placeholder="e.g. Easy Coach, 2NK Sacco" required />
+                    <datalist id="sacco-suggestions">
+                      ${KNOWN_SACCOS.map(s => `<option value="${escapeHtml(s)}"></option>`).join('')}
+                    </datalist>
+                  </div>
+
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1">1. Sacco / Courier Used *</label>
-                      <input type="text" id="d-sacco" list="sacco-suggestions" value="${escapeHtml(d.sacco)}" class="input-clean" placeholder="e.g. Easy Coach, 2NK Sacco" required />
-                      <datalist id="sacco-suggestions">
-                        ${KNOWN_SACCOS.map(s => `<option value="${escapeHtml(s)}"></option>`).join('')}
-                      </datalist>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">2. Whose parcel is this? *</label>
+                      <input type="text" id="d-manual-client" value="${escapeHtml(d.manualClient || d.ocrClient)}" class="input-clean" placeholder="Client name" required />
                     </div>
                     <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1">2. Phone / Masked Number</label>
-                      <input type="text" id="d-phone" value="${escapeHtml(d.phone)}" class="input-clean" placeholder="e.g. 0712...678 or 0712345678" />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1">3. Name on Receipt (1 or 2 names)</label>
-                      <input type="text" id="d-ocr-client" value="${escapeHtml(d.ocrClient)}" class="input-clean" placeholder="Auto-filled from receipt" />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-bold text-slate-700 mb-1">4. Destination on Receipt</label>
-                      <input type="text" id="d-ocr-dest" list="town-suggestions" value="${escapeHtml(d.ocrDest)}" class="input-clean" placeholder="Auto-filled from receipt" />
+                      <label class="block text-xs font-bold text-slate-700 mb-1">3. Where are we sending to? *</label>
+                      <input type="text" id="d-manual-dest" list="town-suggestions" value="${escapeHtml(d.manualDest || d.ocrDest)}" class="input-clean" placeholder="Destination town" required />
                     </div>
                   </div>
-
-                  <div class="p-3.5 rounded-xl bg-gradient-to-r from-blue-50 to-sky-50 border border-blue-200">
-                    <p class="text-[11px] font-bold uppercase tracking-wider text-blue-800 mb-2 flex items-center gap-1.5">
-                      <i data-lucide="pen-line" class="w-3.5 h-3.5"></i> Dispatch Confirmation Inputs (Merged into Final Report)
-                    </p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Whose parcel is this? *</label>
-                        <input type="text" id="d-manual-client" value="${escapeHtml(d.manualClient || d.ocrClient)}" class="input-clean" placeholder="Client full name" required />
-                      </div>
-                      <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Where are we sending to? *</label>
-                        <input type="text" id="d-manual-dest" list="town-suggestions" value="${escapeHtml(d.manualDest || d.ocrDest)}" class="input-clean" placeholder="Town / Destination" required />
-                      </div>
-                    </div>
-                  </div>
-
                   <datalist id="town-suggestions">
                     ${KNOWN_TOWNS.map(t => `<option value="${escapeHtml(t)}"></option>`).join('')}
                   </datalist>
 
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-700 mb-1">Parcel / Receipt Number</label>
-                      <input type="text" id="d-parcel-no" value="${escapeHtml(d.parcelNo)}" class="input-clean" placeholder="e.g. EC-88421" />
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Client Phone (for WhatsApp & matching)</label>
+                    <input type="text" id="d-phone" value="${escapeHtml(d.phone)}" class="input-clean" placeholder="e.g. 0712...678 or 0712345678" />
+                  </div>
+
+                  <!-- Hidden inputs keeping backward-compatible fields cleanly -->
+                  <input type="hidden" id="d-ocr-client" value="${escapeHtml(d.ocrClient)}" />
+                  <input type="hidden" id="d-ocr-dest" value="${escapeHtml(d.ocrDest)}" />
+                  <input type="hidden" id="d-parcel-no" value="${escapeHtml(d.parcelNo)}" />
+                  <input type="hidden" id="d-date" value="${escapeHtml(d.date || ui.dispatchDate || TODAY)}" />
+
+                  <!-- Receipt Camera & Upload (Photos do NOT clutter this main page!) -->
+                  <div class="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 flex flex-wrap items-center justify-between gap-2.5">
+                    <input type="file" id="dispatch-camera-input" accept="image/*" capture="environment" class="hidden" />
+                    <input type="file" id="dispatch-gallery-input" accept="image/*" class="hidden" />
+                    <div class="flex flex-wrap gap-2">
+                      <label for="dispatch-camera-input" class="cursor-pointer hover-lift px-3.5 py-2 rounded-xl grad-dispatch text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                        <i data-lucide="camera" class="w-4 h-4"></i> Take Receipt Photo
+                      </label>
+                      <label for="dispatch-gallery-input" class="cursor-pointer hover-lift px-3.5 py-2 rounded-xl bg-white border border-blue-300 text-blue-800 text-xs font-bold flex items-center gap-1.5">
+                        <i data-lucide="image-plus" class="w-4 h-4"></i> Upload Photo
+                      </label>
                     </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-700 mb-1">Dispatch Date</label>
-                      <input type="date" id="d-date" value="${escapeHtml(d.date)}" class="input-clean" required />
-                    </div>
+                    <span class="text-xs font-bold ${d.imageData ? 'text-emerald-700' : 'text-slate-500'}">
+                      ${d.imageData ? '✓ Receipt photo attached' : 'No photo attached yet'}
+                    </span>
                   </div>
 
                   <div class="flex flex-wrap items-center gap-2 pt-1">
-                    <button type="submit" class="px-5 py-2.5 rounded-xl grad-btn text-white font-semibold text-sm flex items-center gap-2">
-                      <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                      <span>${d.editingId ? 'Save Changes' : 'Add to Dispatch Report'}</span>
+                    <button type="submit" class="flex-1 sm:flex-none px-6 py-2.5 rounded-xl grad-btn text-white font-bold text-sm flex items-center justify-center gap-2">
+                      <i data-lucide="save" class="w-4 h-4"></i>
+                      <span>${d.editingId ? 'Save Changes' : 'Save & Attach to Receipts'}</span>
                     </button>
                     <button type="button" id="btn-clear-draft" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold text-sm">
-                      Clear Form
+                      Clear
                     </button>
                   </div>
                 </form>
-              </div>
-            </section>
-
-            <!-- Date-Organized Report & Exports -->
-            <section id="sec-dispatch-report" class="bg-white scroll-mt-20 rounded-2xl shadow-card border border-blue-100 overflow-hidden">
-              <div class="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <h2 class="text-base font-bold text-slate-900">Daily Dispatch Report</h2>
-                  <select id="dispatch-date-filter" class="input-clean !w-auto !py-1.5 text-xs font-semibold">
-                    ${allDates.map(dt => `<option value="${dt}" ${dt === ui.dispatchDate ? 'selected' : ''}>${escapeHtml(formatDisplayDate(dt))} (${state.dispatchReceipts.filter(r => r.date === dt).length})</option>`).join('')}
-                  </select>
+              </section>
+            ` : page === 'report' ? `
+              <!-- Separate Page: Daily Dispatch Report -->
+              <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div class="flex flex-wrap items-center gap-2.5">
+                    <h2 class="text-base font-bold text-slate-900">Daily Dispatch Report</h2>
+                    <select id="dispatch-date-filter" class="input-clean !w-auto !py-1.5 text-xs font-semibold">
+                      ${allDates.map(dt => `<option value="${dt}" ${dt === ui.dispatchDate ? 'selected' : ''}>${escapeHtml(formatDisplayDate(dt))} (${state.dispatchReceipts.filter(r => r.date === dt).length})</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btn-preview-dispatch-report" class="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1.5 transition">
+                      <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Preview
+                    </button>
+                    <button type="button" id="btn-dl-dispatch-pdf" class="px-3.5 py-2 rounded-xl grad-btn text-white text-xs font-bold flex items-center gap-1.5">
+                      <i data-lucide="download" class="w-3.5 h-3.5"></i> PDF
+                    </button>
+                    <button type="button" id="btn-dl-dispatch-json" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
+                      <i data-lucide="file-json" class="w-3.5 h-3.5"></i> .json
+                    </button>
+                    <button type="button" id="btn-share-dispatch" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
+                      <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share
+                    </button>
+                  </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" id="btn-preview-dispatch-report" class="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1.5 transition">
-                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Generate Report
-                  </button>
-                  <button type="button" id="btn-dl-dispatch-pdf" class="px-3.5 py-2 rounded-xl grad-btn text-white text-xs font-bold flex items-center gap-1.5">
-                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF
-                  </button>
-                  <button type="button" id="btn-dl-dispatch-json" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition" title="Tiny data file for exact matching on the Executive Director side">
-                    <i data-lucide="file-json" class="w-3.5 h-3.5"></i> Data (.json)
-                  </button>
-                  <button type="button" id="btn-share-dispatch" class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
-                    <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share
-                  </button>
-                </div>
-              </div>
 
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr class="bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs uppercase tracking-wider">
-                      <th class="py-3 px-3 text-center w-10">#</th>
-                      <th class="py-3 px-3 text-left">Client Name</th>
-                      <th class="py-3 px-3 text-left">Phone / Number</th>
-                      <th class="py-3 px-3 text-left">Sacco / Courier</th>
-                      <th class="py-3 px-3 text-left">Parcel No.</th>
-                      <th class="py-3 px-3 text-left">Destination</th>
-                      <th class="py-3 px-3 text-center w-24">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100 text-sm">
-                    ${dateReceipts.length === 0
-                      ? `<tr><td colspan="7" class="py-10 text-center text-slate-400 text-sm">No receipts uploaded for ${escapeHtml(formatDisplayDate(ui.dispatchDate))}. Upload a receipt above to start!</td></tr>`
-                      : dateReceipts.map((r, i) => `
-                        <tr class="hover:bg-blue-50/50 transition">
-                          <td class="py-3 px-3 text-center font-bold text-blue-700">${i + 1}</td>
-                          <td class="py-3 px-3 font-semibold text-slate-900">
-                            ${escapeHtml(r.manualClient || r.clientName)}
-                            ${r.imageData ? `<span class="ml-1.5 inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">Photo</span>` : ''}
-                          </td>
-                          <td class="py-3 px-3 font-mono text-xs text-slate-700">${escapeHtml(r.phone || '—')}</td>
-                          <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold">${escapeHtml(r.sacco || '—')}</span></td>
-                          <td class="py-3 px-3 font-mono text-xs text-slate-700">${escapeHtml(r.parcelNo || '—')}</td>
-                          <td class="py-3 px-3 text-slate-700 font-medium">${escapeHtml(r.manualDest || r.destination || '—')}</td>
-                          <td class="py-3 px-3 text-center">
-                            <div class="inline-flex items-center gap-1">
-                              <button type="button" data-edit-dr="${r.id}" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-100 transition" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                              <button type="button" data-del-dr="${r.id}" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-100 transition" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                            </div>
-                          </td>
-                        </tr>
-                      `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <!-- Saved Scanned Receipts Gallery & Tagged ZIP -->
-            <section id="sec-dispatch-photos" class="bg-white scroll-mt-20 rounded-2xl shadow-card border border-blue-100 overflow-hidden">
-              <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <i data-lucide="images" class="w-4 h-4 text-blue-700"></i>
-                    Saved Receipt Photos (${dateReceipts.filter(r => r.imageData).length})
-                  </h2>
-                  <p class="text-xs text-slate-500">Each downloaded receipt is stamped with a Client Name & Destination tag ready to send to clients.</p>
-                </div>
-                <button type="button" id="btn-dl-receipts-zip" class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl bg-gradient-to-r from-slate-900 to-blue-800 hover:brightness-110 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition">
-                  <i data-lucide="archive" class="w-4 h-4"></i> Download All Tagged (.zip)
-                </button>
-              </div>
-              <div class="p-4">
-                ${dateReceipts.filter(r => r.imageData).length === 0
-                  ? `<p class="text-xs text-slate-400 text-center py-6">No scanned receipt photos saved for ${escapeHtml(formatDisplayDate(ui.dispatchDate))}. Snap or upload receipt images above to save them here.</p>`
-                  : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      ${dateReceipts.filter(r => r.imageData).map((r, idx) => `
-                        <div class="border border-blue-100 rounded-xl overflow-hidden bg-slate-50 flex flex-col shadow-sm">
-                          <img src="${r.imageData}" alt="Receipt" class="h-44 w-full object-contain bg-slate-100 p-2" />
-                          <div class="p-3 bg-gradient-to-r from-slate-900 to-blue-800 text-white">
-                            <p class="text-xs font-bold truncate">#${idx + 1} ${escapeHtml(r.manualClient || r.clientName || 'Client')} — ${escapeHtml(r.manualDest || r.destination || '—')}</p>
-                            <p class="text-[10px] text-sky-200 truncate">${escapeHtml(r.sacco || '')}${r.parcelNo ? ' • Ref: ' + escapeHtml(r.parcelNo) : ''}</p>
-                          </div>
-                          <div class="p-2 flex justify-end bg-white">
-                            <button type="button" data-dl-one-receipt="${r.id}" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1 transition">
-                              <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Tagged Photo
-                            </button>
-                          </div>
-                        </div>
-                      `).join('')}
-                    </div>`
-                }
-              </div>
-            </section>
-          </div>
-        `;
-
-        // Wire Dispatch events
-        container.querySelectorAll('[data-jump]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const target = document.getElementById(btn.dataset.jump);
-            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          });
-        });
-
-        const handleReceiptFile = async (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          syncDispatchDraftInputs();
-          const dataUrl = await compressImageFile(file, 1280, 0.78);
-          ui.dispatchDraft.imageData = dataUrl;
-          await runOcrScan(dataUrl);
-          e.target.value = '';
-        };
-        document.getElementById('dispatch-camera-input').addEventListener('change', handleReceiptFile);
-        document.getElementById('dispatch-gallery-input').addEventListener('change', handleReceiptFile);
-        const rotBtn = document.getElementById('btn-rotate-receipt');
-        if (rotBtn) {
-          rotBtn.addEventListener('click', async () => {
-            syncDispatchDraftInputs();
-            const rotated = await rotateImageDataUrl(ui.dispatchDraft.imageData, 90);
-            ui.dispatchDraft.imageData = rotated;
-            await runOcrScan(rotated);
-          });
-        }
-
-        const ocrClientEl = document.getElementById('d-ocr-client');
-        const manualClientEl = document.getElementById('d-manual-client');
-        ocrClientEl.addEventListener('input', () => {
-          if (!manualClientEl.dataset.touched) manualClientEl.value = ocrClientEl.value;
-        });
-        manualClientEl.addEventListener('input', () => { manualClientEl.dataset.touched = '1'; });
-
-        const ocrDestEl = document.getElementById('d-ocr-dest');
-        const manualDestEl = document.getElementById('d-manual-dest');
-        ocrDestEl.addEventListener('input', () => {
-          if (!manualDestEl.dataset.touched) manualDestEl.value = ocrDestEl.value;
-        });
-        manualDestEl.addEventListener('input', () => { manualDestEl.dataset.touched = '1'; });
-
-        document.getElementById('dispatch-entry-form').addEventListener('submit', (e) => {
-          e.preventDefault();
-          syncDispatchDraftInputs();
-          const entry = {
-            id: d.editingId || uid('dr'),
-            date: d.date || TODAY,
-            sacco: d.sacco.trim(),
-            phone: d.phone.trim(),
-            parcelNo: d.parcelNo.trim(),
-            clientName: (d.ocrClient || d.manualClient).trim(),
-            destination: (d.ocrDest || d.manualDest).trim(),
-            manualClient: (d.manualClient || d.ocrClient).trim(),
-            manualDest: (d.manualDest || d.ocrDest).trim(),
-            imageData: d.imageData,
-            rawOcr: d.rawOcr,
-            createdAt: new Date().toISOString()
-          };
-          if (d.editingId) {
-            const idx = state.dispatchReceipts.findIndex(r => r.id === d.editingId);
-            if (idx >= 0) state.dispatchReceipts[idx] = entry;
-            showToast('Dispatch entry updated!', 'success');
-          } else {
-            state.dispatchReceipts.push(entry);
-            showToast('Receipt added to dispatch report!', 'success');
-          }
-          ui.dispatchDate = entry.date;
-          resetDispatchDraft();
-          saveState();
-          renderActiveView();
-        });
-
-        document.getElementById('btn-clear-draft').addEventListener('click', () => {
-          resetDispatchDraft();
-          renderActiveView();
-        });
-
-        const cancelEdit = document.getElementById('btn-cancel-edit-dispatch');
-        if (cancelEdit) cancelEdit.addEventListener('click', () => { resetDispatchDraft(); renderActiveView(); });
-
-        document.getElementById('dispatch-date-filter').addEventListener('change', (e) => {
-          ui.dispatchDate = e.target.value;
-          renderActiveView();
-        });
-
-        document.getElementById('btn-dl-dispatch-pdf').addEventListener('click', () => downloadDispatchPdf(ui.dispatchDate));
-
-        document.getElementById('btn-dl-dispatch-json').addEventListener('click', () => {
-          const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
-          if (!list.length) { showToast('No receipts for this date.', 'warning'); return; }
-          const payload = {
-            app: 'Luku Designs Dispatch',
-            version: 1,
-            date: ui.dispatchDate,
-            exportedAt: new Date().toISOString(),
-            receipts: list.map(({ imageData, rawOcr, ...rest }) => rest) // Tiny file size!
-          };
-          downloadJsonFile(payload, `LukuDesigns_Dispatch_${ui.dispatchDate}.json`);
-          showToast('Tiny .json sync file downloaded!', 'success');
-        });
-
-        document.getElementById('btn-share-dispatch').addEventListener('click', () => {
-          const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
-          if (!list.length) { showToast('Nothing to share for this date.', 'warning'); return; }
-          const lines = [
-            `LUKU DESIGNS — DISPATCH REPORT (${formatDisplayDate(ui.dispatchDate)})`,
-            `Total Parcels: ${list.length}`,
-            '----------------------------',
-            ...list.map((r, i) => `${i + 1}. ${r.manualClient || r.clientName} | ${r.manualDest || r.destination} | ${r.sacco} | ${r.phone || 'No Phone'}${r.parcelNo ? ' | Ref: ' + r.parcelNo : ''}`)
-          ];
-          copyText(lines.join('\n'));
-        });
-
-        document.getElementById('btn-preview-dispatch-report').addEventListener('click', () => {
-          const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
-          openModal(`
-            <div class="overflow-hidden">
-              <div class="grad-hero text-white p-5 flex items-center justify-between">
-                <div>
-                  <h3 class="text-lg font-extrabold tracking-tight">LUKU DESIGNS</h3>
-                  <p class="text-xs text-sky-200">Daily Dispatch Report • ${escapeHtml(formatDisplayDate(ui.dispatchDate))}</p>
-                </div>
-                <button type="button" id="rep-close" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25"><i data-lucide="x" class="w-4 h-4"></i></button>
-              </div>
-              <div class="p-5">
-                <div class="flex items-center justify-between text-xs text-slate-600 mb-3 bg-blue-50 px-3 py-2 rounded-lg font-semibold">
-                  <span>REF: LD-DSP-${ui.dispatchDate.replace(/-/g, '')}</span>
-                  <span>Total Parcels: ${list.length}</span>
-                </div>
-                <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
-                  <table class="!min-w-full text-xs">
-                    <thead class="bg-blue-700 text-white">
-                      <tr><th class="p-2">#</th><th class="p-2 text-left">Client</th><th class="p-2 text-left">Phone</th><th class="p-2 text-left">Sacco</th><th class="p-2 text-left">Parcel No.</th><th class="p-2 text-left">Dest</th></tr>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr class="bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs uppercase tracking-wider">
+                        <th class="py-3 px-3 text-center w-10">#</th>
+                        <th class="py-3 px-3 text-left">Client Name</th>
+                        <th class="py-3 px-3 text-left">Phone</th>
+                        <th class="py-3 px-3 text-left">Sacco / Courier</th>
+                        <th class="py-3 px-3 text-left">Destination</th>
+                        <th class="py-3 px-3 text-center w-24">Actions</th>
+                      </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
-                      ${list.length === 0 ? `<tr><td colspan="6" class="p-4 text-center text-slate-400">No entries</td></tr>` :
-                        list.map((r, i) => `<tr><td class="p-2 text-center font-bold">${i + 1}</td><td class="p-2 font-semibold">${escapeHtml(r.manualClient || r.clientName)}</td><td class="p-2 font-mono">${escapeHtml(r.phone || '—')}</td><td class="p-2">${escapeHtml(r.sacco)}</td><td class="p-2 font-mono">${escapeHtml(r.parcelNo || '—')}</td><td class="p-2">${escapeHtml(r.manualDest || r.destination)}</td></tr>`).join('')}
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                      ${dateReceipts.length === 0
+                        ? `<tr><td colspan="6" class="py-10 text-center text-slate-400">No entries saved for ${escapeHtml(formatDisplayDate(ui.dispatchDate))}.</td></tr>`
+                        : dateReceipts.map((r, i) => `
+                          <tr class="hover:bg-blue-50/50 transition">
+                            <td class="py-3 px-3 text-center font-bold text-blue-700">${i + 1}</td>
+                            <td class="py-3 px-3 font-semibold text-slate-900">${escapeHtml(r.manualClient || r.clientName)}</td>
+                            <td class="py-3 px-3 font-mono text-xs text-slate-700">${escapeHtml(r.phone || '—')}</td>
+                            <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold">${escapeHtml(r.sacco || '—')}</span></td>
+                            <td class="py-3 px-3 text-slate-700 font-medium">${escapeHtml(r.manualDest || r.destination || '—')}</td>
+                            <td class="py-3 px-3 text-center">
+                              <div class="inline-flex items-center gap-1">
+                                <button type="button" data-edit-dr="${r.id}" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                                <button type="button" data-del-dr="${r.id}" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                              </div>
+                            </td>
+                          </tr>
+                        `).join('')}
                     </tbody>
                   </table>
                 </div>
-                <div class="flex justify-end gap-2 mt-4">
-                  <button type="button" id="rep-dl-pdf" class="px-4 py-2 rounded-xl grad-btn text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF</button>
-                  <button type="button" id="rep-dl-json" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="file-json" class="w-3.5 h-3.5"></i> Download .json</button>
+              </section>
+            ` : page === 'photos' ? `
+              <!-- Separate Page: Saved Receipts + Single WhatsApp Share + Tagged ZIP -->
+              <section class="bg-white rounded-2xl shadow-card border border-blue-100 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 class="text-base font-bold text-slate-900">Saved Receipts (${photosForDate.length})</h2>
+                    <p class="text-xs text-slate-500">Download any receipt tagged with Client & Destination, or share one receipt at a time directly via WhatsApp.</p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <select id="dispatch-date-filter" class="input-clean !w-auto !py-1.5 text-xs font-semibold">
+                      ${allDates.map(dt => `<option value="${dt}" ${dt === ui.dispatchDate ? 'selected' : ''}>${escapeHtml(formatDisplayDate(dt))}</option>`).join('')}
+                    </select>
+                    <button type="button" id="btn-dl-receipts-zip" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
+                      <i data-lucide="archive" class="w-4 h-4"></i> Download All (.zip)
+                    </button>
+                  </div>
+                </div>
+                <div class="p-4">
+                  ${photosForDate.length === 0
+                    ? `<p class="text-xs text-slate-400 text-center py-8">No receipt photos captured for ${escapeHtml(formatDisplayDate(ui.dispatchDate))}.</p>`
+                    : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        ${photosForDate.map((r, idx) => `
+                          <div class="hover-lift border border-blue-100 rounded-xl overflow-hidden bg-slate-50 flex flex-col shadow-sm">
+                            <img src="${r.imageData}" alt="Receipt" class="h-44 w-full object-contain bg-slate-100 p-2" />
+                            <div class="p-3 bg-gradient-to-r from-slate-900 to-blue-800 text-white">
+                              <p class="text-xs font-bold truncate">#${idx + 1} ${escapeHtml(r.manualClient || r.clientName || 'Client')} — ${escapeHtml(r.manualDest || r.destination || '—')}</p>
+                              <p class="text-[10px] text-sky-200 truncate">${escapeHtml(r.sacco || '')}${r.phone ? ' • ' + escapeHtml(r.phone) : ''}</p>
+                            </div>
+                            <div class="p-2.5 flex items-center justify-between gap-2 bg-white">
+                              <button type="button" data-dl-one-receipt="${r.id}" class="flex-1 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center justify-center gap-1 transition">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download
+                              </button>
+                              <button type="button" data-wa-one-receipt="${r.id}" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 transition">
+                                <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp
+                              </button>
+                            </div>
+                          </div>
+                        `).join('')}
+                      </div>`
+                  }
+                </div>
+              </section>
+            ` : `
+              <!-- Separate Hidden-by-Default Page: Auto-Scan (Coming Soon) -->
+              <section class="bg-white rounded-2xl shadow-card border border-slate-200 p-8 text-center max-w-xl mx-auto space-y-3">
+                <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+                  <i data-lucide="sparkles" class="w-6 h-6"></i>
+                </div>
+                <h2 class="text-lg font-extrabold text-slate-900">Automatic Receipt Scan — Coming Soon</h2>
+                <p class="text-xs text-slate-600">
+                  We've paused automatic OCR scanning while upgrading accuracy for handwritten Kenyan Sacco receipts. Use <b>Dispatch Entry</b> to capture photos and attach them cleanly to your Saved Receipts & Reports.
+                </p>
+                ${totalScanned > 0 ? `<p class="text-xs font-semibold text-blue-700 pt-2">${totalScanned} previously scanned receipt(s) are safely archived in your reports.</p>` : ''}
+              </section>
+            `}
+          </div>
+        `;
+
+        // Navigation between Dispatch sub-pages
+        container.querySelectorAll('[data-dpage]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            ui.dispatchPage = btn.dataset.dpage;
+            renderActiveView();
+          });
+        });
+
+        // Entry page listeners
+        if (page === 'entry') {
+          const handleReceiptFile = async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            syncDispatchDraftInputs();
+            const dataUrl = await compressImageFile(file, 1100, 0.78);
+            ui.dispatchDraft.imageData = dataUrl;
+            showToast('Receipt photo attached! Click Save to keep it.', 'success');
+            renderActiveView();
+            e.target.value = '';
+          };
+          document.getElementById('dispatch-camera-input').addEventListener('change', handleReceiptFile);
+          document.getElementById('dispatch-gallery-input').addEventListener('change', handleReceiptFile);
+
+          document.getElementById('dispatch-entry-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            syncDispatchDraftInputs();
+            const entry = {
+              id: d.editingId || uid('dr'),
+              date: ui.dispatchDate || TODAY,
+              sacco: d.sacco.trim(),
+              phone: d.phone.trim(),
+              parcelNo: d.parcelNo || '',
+              clientName: (d.manualClient || d.ocrClient).trim(),
+              destination: (d.manualDest || d.ocrDest).trim(),
+              manualClient: (d.manualClient || d.ocrClient).trim(),
+              manualDest: (d.manualDest || d.ocrDest).trim(),
+              imageData: d.imageData,
+              rawOcr: d.rawOcr || '',
+              createdAt: new Date().toISOString()
+            };
+            if (d.editingId) {
+              const idx = state.dispatchReceipts.findIndex(r => r.id === d.editingId);
+              if (idx >= 0) state.dispatchReceipts[idx] = entry;
+              showToast('Dispatch entry updated!', 'success');
+            } else {
+              state.dispatchReceipts.push(entry);
+              showToast('Saved! View in Saved Receipts or Daily Report.', 'success');
+            }
+            resetDispatchDraft();
+            saveState();
+            renderActiveView();
+          });
+          document.getElementById('btn-clear-draft').addEventListener('click', () => { resetDispatchDraft(); renderActiveView(); });
+          const cancelEdit = document.getElementById('btn-cancel-edit-dispatch');
+          if (cancelEdit) cancelEdit.addEventListener('click', () => { resetDispatchDraft(); renderActiveView(); });
+        }
+
+        // Shared date filter for Report & Saved Receipts pages
+        const df = document.getElementById('dispatch-date-filter');
+        if (df) df.addEventListener('change', (e) => { ui.dispatchDate = e.target.value; renderActiveView(); });
+
+        if (page === 'report') {
+          document.getElementById('btn-dl-dispatch-pdf').addEventListener('click', () => downloadDispatchPdf(ui.dispatchDate));
+          document.getElementById('btn-dl-dispatch-json').addEventListener('click', () => {
+            const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+            if (!list.length) { showToast('No receipts for this date.', 'warning'); return; }
+            downloadJsonFile({ app: 'Luku Designs Dispatch', version: 1, date: ui.dispatchDate, exportedAt: new Date().toISOString(), receipts: list.map(({ imageData, rawOcr, ...rest }) => rest) }, `LukuDesigns_Dispatch_${ui.dispatchDate}.json`);
+            showToast('Tiny .json sync file downloaded!', 'success');
+          });
+          document.getElementById('btn-share-dispatch').addEventListener('click', () => {
+            const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+            if (!list.length) { showToast('Nothing to share for this date.', 'warning'); return; }
+            copyText([`LUKU DESIGNS — DISPATCH REPORT (${formatDisplayDate(ui.dispatchDate)})`, `Total: ${list.length}`, ...list.map((r, i) => `${i + 1}. ${r.manualClient || r.clientName} | ${r.manualDest || r.destination} | ${r.sacco} | ${r.phone || ''}`)].join('\n'));
+          });
+          document.getElementById('btn-preview-dispatch-report').addEventListener('click', () => {
+            const list = state.dispatchReceipts.filter(r => r.date === ui.dispatchDate);
+            openModal(`
+              <div class="overflow-hidden">
+                <div class="grad-hero text-white p-5 flex items-center justify-between">
+                  <div><h3 class="text-lg font-extrabold">LUKU DESIGNS</h3><p class="text-xs text-sky-200">Daily Dispatch Report • ${escapeHtml(formatDisplayDate(ui.dispatchDate))}</p></div>
+                  <button type="button" id="rep-close" class="p-1.5 rounded-lg bg-white/15"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <div class="p-5">
+                  <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
+                    <table class="!min-w-full text-xs">
+                      <thead class="bg-blue-700 text-white"><tr><th class="p-2">#</th><th class="p-2 text-left">Client</th><th class="p-2 text-left">Phone</th><th class="p-2 text-left">Sacco</th><th class="p-2 text-left">Dest</th></tr></thead>
+                      <tbody class="divide-y divide-slate-100">
+                        ${list.map((r, i) => `<tr><td class="p-2 text-center font-bold">${i + 1}</td><td class="p-2 font-semibold">${escapeHtml(r.manualClient || r.clientName)}</td><td class="p-2 font-mono">${escapeHtml(r.phone || '—')}</td><td class="p-2">${escapeHtml(r.sacco)}</td><td class="p-2">${escapeHtml(r.manualDest || r.destination)}</td></tr>`).join('')}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
-            </div>
-          `, 'max-w-2xl');
-          document.getElementById('rep-close').addEventListener('click', closeModal);
-          document.getElementById('rep-dl-pdf').addEventListener('click', () => downloadDispatchPdf(ui.dispatchDate));
-          document.getElementById('rep-dl-json').addEventListener('click', () => {
-            const payload = { app: 'Luku Designs Dispatch', version: 1, date: ui.dispatchDate, exportedAt: new Date().toISOString(), receipts: list.map(({ imageData, rawOcr, ...rest }) => rest) };
-            downloadJsonFile(payload, `LukuDesigns_Dispatch_${ui.dispatchDate}.json`);
+            `, 'max-w-2xl');
+            document.getElementById('rep-close').addEventListener('click', closeModal);
           });
-        });
-
-        container.querySelectorAll('[data-edit-dr]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const r = state.dispatchReceipts.find(x => x.id === btn.dataset.editDr);
-            if (!r) return;
-            ui.dispatchDraft = {
-              imageData: r.imageData || '',
-              sacco: r.sacco || '',
-              phone: r.phone || '',
-              parcelNo: r.parcelNo || '',
-              ocrClient: r.clientName || '',
-              ocrDest: r.destination || '',
-              manualClient: r.manualClient || r.clientName || '',
-              manualDest: r.manualDest || r.destination || '',
-              date: r.date,
-              rawOcr: r.rawOcr || '',
-              scanning: false,
-              scanProgress: 0,
-              scanStatus: '',
-              editingId: r.id
-            };
-            renderActiveView();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          });
-        });
-
-        const zipBtn = document.getElementById('btn-dl-receipts-zip');
-        if (zipBtn) zipBtn.addEventListener('click', () => downloadDispatchReceiptsZip(ui.dispatchDate));
-
-        container.querySelectorAll('[data-dl-one-receipt]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const r = state.dispatchReceipts.find(x => x.id === btn.dataset.dlOneReceipt);
-            if (r) downloadSingleTaggedReceipt(r);
-          });
-        });
-
-        container.querySelectorAll('[data-del-dr]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const target = state.dispatchReceipts.find(x => x.id === btn.dataset.delDr);
-            const name = target ? (target.manualClient || target.clientName || 'this receipt') : 'this receipt';
-            confirmActionModal({
-              title: 'Delete Dispatch Receipt?',
-              message: `Are you sure you want to delete ${name}'s receipt? This cannot be undone.`,
-              confirmLabel: 'Yes, Delete',
-              onConfirm: () => {
-                state.dispatchReceipts = state.dispatchReceipts.filter(x => x.id !== btn.dataset.delDr);
-                saveState();
-                showToast('Receipt removed.', 'info');
-                renderActiveView();
-              }
+          container.querySelectorAll('[data-edit-dr]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const r = state.dispatchReceipts.find(x => x.id === btn.dataset.editDr);
+              if (!r) return;
+              ui.dispatchDraft = { imageData: r.imageData || '', sacco: r.sacco || '', phone: r.phone || '', parcelNo: r.parcelNo || '', ocrClient: r.clientName || '', ocrDest: r.destination || '', manualClient: r.manualClient || r.clientName || '', manualDest: r.manualDest || r.destination || '', date: r.date, rawOcr: r.rawOcr || '', scanning: false, scanProgress: 0, scanStatus: '', editingId: r.id };
+              ui.dispatchPage = 'entry';
+              renderActiveView();
             });
           });
-        });
+          container.querySelectorAll('[data-del-dr]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const target = state.dispatchReceipts.find(x => x.id === btn.dataset.delDr);
+              confirmActionModal({
+                title: 'Delete Dispatch Receipt?',
+                message: `Are you sure you want to delete ${target ? (target.manualClient || target.clientName) : 'this receipt'}?`,
+                confirmLabel: 'Yes, Delete',
+                onConfirm: () => { state.dispatchReceipts = state.dispatchReceipts.filter(x => x.id !== btn.dataset.delDr); saveState(); showToast('Receipt removed.', 'info'); renderActiveView(); }
+              });
+            });
+          });
+        }
+
+        if (page === 'photos') {
+          const zipBtn = document.getElementById('btn-dl-receipts-zip');
+          if (zipBtn) zipBtn.addEventListener('click', () => downloadDispatchReceiptsZip(ui.dispatchDate));
+          container.querySelectorAll('[data-dl-one-receipt]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const r = state.dispatchReceipts.find(x => x.id === btn.dataset.dlOneReceipt);
+              if (r) downloadSingleTaggedReceipt(r);
+            });
+          });
+          container.querySelectorAll('[data-wa-one-receipt]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const r = state.dispatchReceipts.find(x => x.id === btn.dataset.waOneReceipt);
+              if (r) shareSingleReceiptWhatsApp(r);
+            });
+          });
+        }
       }
 
-      function syncDispatchDraftInputs() {
+            function syncDispatchDraftInputs() {
         const g = (id) => document.getElementById(id);
         if (!g('d-sacco')) return;
         ui.dispatchDraft.sacco = g('d-sacco').value;
@@ -3241,6 +3252,44 @@
       }
 
       // Wire hidden JSON upload for Owner
+      document.getElementById('hidden-full-backup-upload').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const imported = JSON.parse(ev.target.result);
+            if (!imported || typeof imported !== 'object' || !Array.isArray(imported.dispatchReceipts) || !Array.isArray(imported.categories)) {
+              showToast('Invalid Luku Designs full backup JSON file.', 'error');
+              return;
+            }
+            confirmActionModal({
+              title: 'Final Confirmation: Override Device Data',
+              message: `Replace ALL records on this device with "${file.name}"? (${imported.dispatchReceipts.length} receipts, ${(imported.ownerLists || []).length} lists, ${(imported.packedParcels || []).length} packed parcels, ${(imported.dailySales || []).length} sales)`,
+              confirmLabel: 'Yes, Override Everything',
+              danger: true,
+              onConfirm: () => {
+                if (!Array.isArray(imported.deliveredParcels)) imported.deliveredParcels = [];
+                if (!Array.isArray(imported.dailySales)) imported.dailySales = [];
+                if (!Array.isArray(imported.expenses)) imported.expenses = [];
+                if (!imported.confirmedMeta || typeof imported.confirmedMeta !== 'object') imported.confirmedMeta = {};
+                if (!imported.pins) imported.pins = { dispatch: '3174', owner: '8429', manager: '6592' };
+                state = imported;
+                saveState();
+                ui.ownerListId = (state.ownerLists || []).length > 0 ? state.ownerLists[state.ownerLists.length - 1].id : null;
+                updateLoginPinBadges();
+                showToast('Full system backup restored successfully!', 'success');
+                if (ui.activeRole) renderActiveView();
+              }
+            });
+          } catch {
+            showToast('Could not read JSON file. Please verify the file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
       document.getElementById('hidden-json-upload').addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
@@ -3656,9 +3705,9 @@
                             ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">Not Delivered (${escapeHtml(ds.detail || 'Missed')})</span>`
                             : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Pending Dispatch (In active list)</span>`;
                           return `
-                          <div class="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+                          <div data-search-view-pp="${m.id}" data-is-arch="${m._isArchived ? '1' : '0'}" class="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50 hover:bg-blue-50 cursor-pointer transition">
                             <div>
-                              <span class="font-bold text-slate-900">${escapeHtml(m.tiktokName)}</span>
+                              <span class="font-bold text-blue-700 underline">${escapeHtml(m.tiktokName)}</span>
                               <span class="text-slate-500 ml-1">${escapeHtml(m.clientName || '')}</span>
                               <span class="text-slate-400 ml-2">Packed: ${escapeHtml(m.date)}</span>
                             </div>
@@ -3679,7 +3728,19 @@
                     <input type="text" id="mp-tiktok" class="input-clean" placeholder="TikTok Name * (e.g. @grace.styles)" required />
                     <input type="text" id="mp-phone" class="input-clean" placeholder="Client Phone (e.g. 0712...)" />
                     <input type="number" id="mp-pieces" min="1" class="input-clean" placeholder="Pieces Packed *" required />
-                    <input type="text" id="mp-notes" class="input-clean" placeholder="Items / Notes (optional)" />
+                    <select id="mp-shelf" class="input-clean">
+                      ${SHELF_OPTIONS.map(s => `<option value="${s}" ${ui.packedDraftShelf === s ? 'selected' : ''}>Shelf: ${s}</option>`).join('')}
+                    </select>
+                    <select id="mp-color" class="input-clean">
+                      ${PACKAGING_COLORS.map(c => `<option value="${c.name}" ${ui.packedDraftColor === c.name ? 'selected' : ''}>Bag: ${c.name}</option>`).join('')}
+                    </select>
+                    <div class="flex items-center gap-2 sm:col-span-2">
+                      <input type="file" id="mp-photo-cam" accept="image/*" capture="environment" class="hidden" />
+                      <input type="file" id="mp-photo-gal" accept="image/*" class="hidden" />
+                      <label for="mp-photo-cam" class="cursor-pointer px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold inline-flex items-center gap-1"><i data-lucide="camera" class="w-3.5 h-3.5"></i> Parcel Photo</label>
+                      <label for="mp-photo-gal" class="cursor-pointer px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i> Upload</label>
+                      <span class="text-xs font-semibold ${ui.packedDraftPhoto ? 'text-emerald-700' : 'text-slate-400'}">${ui.packedDraftPhoto ? '✓ Photo ready' : 'Optional'}</span>
+                    </div>
                   </div>
                   <div class="mt-3 flex justify-end">
                     <button type="submit" class="px-5 py-2 rounded-xl grad-btn-manager text-white text-xs font-bold flex items-center gap-1.5">
@@ -3717,10 +3778,11 @@
                             <tr class="hover:bg-cyan-50/40 transition">
                               <td class="py-3 px-3 text-center font-bold text-cyan-800">${i + 1}</td>
                               <td class="py-3 px-3">
-                                <button type="button" data-copy-txt="${escapeHtml(p.tiktokName)}" class="font-bold text-blue-700 hover:underline inline-flex items-center gap-1 text-left" title="Copy TikTok name">
-                                  <span>${escapeHtml(p.tiktokName)}</span>
-                                  <i data-lucide="copy" class="w-3 h-3 opacity-60"></i>
-                                </button>
+                                <div class="flex items-center gap-1.5">
+                                  <button type="button" data-view-pp="${p.id}" class="font-bold text-blue-700 hover:underline text-left">${escapeHtml(p.tiktokName)}</button>
+                                  <button type="button" data-copy-txt="${escapeHtml(p.tiktokName)}" class="p-0.5 text-slate-400 hover:text-blue-700" title="Copy TikTok name"><i data-lucide="copy" class="w-3 h-3"></i></button>
+                                </div>
+                                ${(p.shelf || p.pkgColor) ? `<div class="text-[10px] text-slate-500 mt-0.5 flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full border border-slate-300 inline-block" style="background:${colorHex(p.pkgColor)}"></span>${escapeHtml(p.shelf || '')}${p.pkgColor ? ' • ' + escapeHtml(p.pkgColor) : ''}${p.photoData ? ' • 📷' : ''}</div>` : ''}
                               </td>
                               <td class="py-3 px-3">
                                 ${phoneDisp !== '—'
@@ -4043,7 +4105,40 @@
               renderActiveView();
             });
           });
-          container.querySelectorAll('[data-conf-fee]').forEach(inp => {
+          container.querySelectorAll('[data-conf-to-packed]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const listObj = getActiveOwnerList();
+              if (!listObj) return;
+              const it = listObj.items.find(x => x.id === btn.dataset.confToPacked);
+              if (!it) return;
+              confirmActionModal({
+                title: 'Transfer Back to Packed Parcels?',
+                message: `Move ${it.clientName} (${it.phone || 'no phone'}) back to Active Packed Parcels? They will be removed from Confirmed Deliveries.`,
+                confirmLabel: 'Yes, Transfer to Packed',
+                danger: false,
+                onConfirm: () => {
+                  state.packedParcels.push({
+                    id: uid('pp'),
+                    date: TODAY,
+                    tiktokName: it.clientName.startsWith('@') ? it.clientName : '@' + it.clientName.toLowerCase().replace(/\s+/g, '.'),
+                    clientName: it.clientName,
+                    phone: it.phone || '',
+                    pieces: Number(it.pieces || 1),
+                    shelf: 'Shelf A1',
+                    pkgColor: 'Blue',
+                    photoData: '',
+                    notes: 'Transferred from Confirmed Deliveries'
+                  });
+                  listObj.items = listObj.items.filter(x => x.id !== it.id);
+                  if (state.confirmedMeta) delete state.confirmedMeta[it.id];
+                  saveState();
+                  showToast(`${it.clientName} moved to Packed Parcels!`, 'success');
+                  renderActiveView();
+                }
+              });
+            });
+          });
+                    container.querySelectorAll('[data-conf-fee]').forEach(inp => {
             inp.addEventListener('change', () => {
               const id = inp.dataset.confFee;
               if (!state.confirmedMeta[id]) state.confirmedMeta[id] = { mode: 'dispatch', clientFee: 0 };
@@ -4060,14 +4155,29 @@
             const again = document.getElementById('tiktok-search-input');
             if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
           });
-          document.getElementById('mgr-packed-form').addEventListener('submit', (e) => {
+          const handlePackedPhoto = async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            ui.packedDraftShelf = document.getElementById('mp-shelf').value;
+            ui.packedDraftColor = document.getElementById('mp-color').value;
+            ui.packedDraftPhoto = await compressImageFile(file, 900, 0.72);
+            showToast('Parcel photo attached!', 'success');
+            renderActiveView();
+            e.target.value = '';
+          };
+          document.getElementById('mp-photo-cam').addEventListener('change', handlePackedPhoto);
+          document.getElementById('mp-photo-gal').addEventListener('change', handlePackedPhoto);
+                    document.getElementById('mgr-packed-form').addEventListener('submit', (e) => {
             e.preventDefault();
             let tt = document.getElementById('mp-tiktok').value.trim();
             if (tt && !tt.startsWith('@')) tt = '@' + tt;
             const phone = document.getElementById('mp-phone').value.trim();
             const pieces = Math.max(1, Number(document.getElementById('mp-pieces').value || 1));
-            const notes = document.getElementById('mp-notes').value.trim();
-            state.packedParcels.push({ id: uid('pp'), date: ui.managerDate, tiktokName: tt, clientName: '', phone, pieces, notes });
+            const notes = '';
+            const shelf = document.getElementById('mp-shelf').value;
+            const pkgColor = document.getElementById('mp-color').value;
+            state.packedParcels.push({ id: uid('pp'), date: ui.managerDate, tiktokName: tt, clientName: '', phone, pieces, shelf, pkgColor, photoData: ui.packedDraftPhoto || '', notes: '' });
+            ui.packedDraftPhoto = '';
             saveState();
             showToast(`Packed parcel for ${tt} logged!`, 'success');
             renderActiveView();
@@ -4127,6 +4237,21 @@
             });
           });
 
+          container.querySelectorAll('[data-search-view-pp]').forEach(el => {
+            el.addEventListener('click', () => {
+              const id = el.dataset.searchViewPp;
+              const isArch = el.dataset.isArch === '1';
+              const list = isArch ? (state.deliveredParcels || []) : state.packedParcels;
+              const p = list.find(x => x.id === id);
+              if (p) openPackedDetailModal(p, isArch);
+            });
+          });
+          container.querySelectorAll('[data-view-pp]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const p = state.packedParcels.find(x => x.id === btn.dataset.viewPp);
+              if (p) openPackedDetailModal(p, false);
+            });
+          });
           container.querySelectorAll('[data-copy-txt]').forEach(btn => {
             btn.addEventListener('click', () => copyText(btn.dataset.copyTxt));
           });
@@ -4349,6 +4474,7 @@
                     <th class="py-3 px-3 text-left">Release Option</th>
                     <th class="py-3 px-3 text-right">Client Fee (KES)</th>
                     <th class="py-3 px-3 text-right">Rider Fee</th>
+                    <th class="py-3 px-3 text-center">Hold</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
@@ -4378,6 +4504,9 @@
                               : `<span class="text-xs text-slate-400">KES 0</span>`}
                           </td>
                           <td class="py-3 px-3 text-right font-bold ${riderFee > 0 ? 'text-amber-700' : 'text-emerald-700'}">KES ${riderFee}</td>
+                          <td class="py-3 px-3 text-center">
+                            <button type="button" data-conf-to-packed="${it.id}" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-[10px] font-bold transition whitespace-nowrap">→ Packed</button>
+                          </td>
                         </tr>
                       `;
                     }).join('')}
