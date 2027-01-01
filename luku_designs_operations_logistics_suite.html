@@ -9,10 +9,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -399,6 +398,7 @@
           dailySales: [],
           confirmedMeta: {},
           expenses: [],
+          confirmedArchive: [],
           manualClients: []
         };
       }
@@ -448,7 +448,8 @@
         dispatchPage: 'entry',
         packedDraftPhoto: '',
         packedDraftShelf: 'Shelf A1',
-        packedDraftColor: 'Blue'
+        packedDraftColor: 'Blue',
+        showConfirmedArchive: false
       };
 
       // Pick latest owner list on init
@@ -467,6 +468,7 @@
           if (!Array.isArray(parsed.dailySales)) parsed.dailySales = [];
           if (!parsed.confirmedMeta || typeof parsed.confirmedMeta !== 'object') parsed.confirmedMeta = {};
           if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
+          if (!Array.isArray(parsed.confirmedArchive)) parsed.confirmedArchive = [];
           if (Array.isArray(parsed.categories)) {
             parsed.categories.forEach(c => {
               if (typeof c.price === 'undefined') c.price = (c.id === 'cat_jumpsuit' || /jumpsuit/i.test(c.name)) ? 250 : 0;
@@ -751,7 +753,7 @@
                 <span class="text-xs font-semibold text-slate-600">Full Local Backup</span>
                 <div class="flex gap-2">
                   <button type="button" id="btn-export-all" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Export JSON</button>
-                  <button type="button" id="btn-import-all" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition">Import JSON</button>
+                  <label for="hidden-full-backup-upload" class="cursor-pointer px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition inline-flex items-center">Import JSON</label>
                   <button type="button" id="btn-reset-demo" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">Clear All Data</button>
                 </div>
               </div>
@@ -792,20 +794,6 @@
           finBtn.addEventListener('click', () => {
             closeModal();
             enterRole('financials');
-          });
-        }
-        const impBtn = document.getElementById('btn-import-all');
-        if (impBtn) {
-          impBtn.addEventListener('click', () => {
-            confirmActionModal({
-              title: 'Import Full System Backup?',
-              message: 'Uploading a backup JSON file will OVERRIDE ALL existing business data on this device. Continue to pick your file?',
-              confirmLabel: 'Yes, Choose JSON File',
-              danger: true,
-              onConfirm: () => {
-                document.getElementById('hidden-full-backup-upload').click();
-              }
-            });
           });
         }
         document.getElementById('btn-export-all').addEventListener('click', () => {
@@ -2384,6 +2372,11 @@
             failReason: f.failReason ? `Carried over: ${f.failReason}` : 'Carried over from previous list',
             carriedOver: true
           }));
+          // Automatically archive the previous active Confirmed Parcels list before starting a new one!
+          const prevActive = getActiveOwnerList();
+          if (prevActive && prevActive.items && prevActive.items.length > 0) {
+            archiveConfirmedListSnapshot(prevActive);
+          }
           const newList = { id: uid('ol'), date, title, items: carryItems, reconciledWith: null };
           state.ownerLists.push(newList);
           ui.ownerListId = newList.id;
@@ -3258,11 +3251,28 @@
         const reader = new FileReader();
         reader.onload = (ev) => {
           try {
-            const imported = JSON.parse(ev.target.result);
-            if (!imported || typeof imported !== 'object' || !Array.isArray(imported.dispatchReceipts) || !Array.isArray(imported.categories)) {
-              showToast('Invalid Luku Designs full backup JSON file.', 'error');
+            let imported = JSON.parse(ev.target.result);
+            if (!imported || typeof imported !== 'object') {
+              showToast('Invalid JSON file.', 'error');
               return;
             }
+            // Gracefully accept backups from older versions or partial exports
+            const defaults = getDefaultState();
+            const normalized = {
+              pins: imported.pins && imported.pins.owner ? imported.pins : defaults.pins,
+              categories: Array.isArray(imported.categories) && imported.categories.length ? imported.categories : defaults.categories,
+              dispatchReceipts: Array.isArray(imported.dispatchReceipts) ? imported.dispatchReceipts : (Array.isArray(imported.receipts) ? imported.receipts : []),
+              ownerLists: Array.isArray(imported.ownerLists) ? imported.ownerLists : [],
+              shopLogs: Array.isArray(imported.shopLogs) ? imported.shopLogs : [],
+              packedParcels: Array.isArray(imported.packedParcels) ? imported.packedParcels : [],
+              deliveredParcels: Array.isArray(imported.deliveredParcels) ? imported.deliveredParcels : [],
+              dailySales: Array.isArray(imported.dailySales) ? imported.dailySales : [],
+              expenses: Array.isArray(imported.expenses) ? imported.expenses : [],
+              confirmedMeta: imported.confirmedMeta && typeof imported.confirmedMeta === 'object' ? imported.confirmedMeta : {},
+              confirmedArchive: Array.isArray(imported.confirmedArchive) ? imported.confirmedArchive : [],
+              manualClients: Array.isArray(imported.manualClients) ? imported.manualClients : []
+            };
+            imported = normalized;
             confirmActionModal({
               title: 'Final Confirmation: Override Device Data',
               message: `Replace ALL records on this device with "${file.name}"? (${imported.dispatchReceipts.length} receipts, ${(imported.ownerLists || []).length} lists, ${(imported.packedParcels || []).length} packed parcels, ${(imported.dailySales || []).length} sales)`,
@@ -4094,6 +4104,14 @@
             });
           });
         } else if (ui.managerTab === 'confirmed') {
+          const tArch = document.getElementById('btn-toggle-conf-archive');
+          if (tArch) tArch.addEventListener('click', () => { ui.showConfirmedArchive = !ui.showConfirmedArchive; renderActiveView(); });
+          container.querySelectorAll('[data-open-conf-arch]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const arch = (state.confirmedArchive || []).find(a => a.id === btn.dataset.openConfArch);
+              if (arch) openConfirmedArchiveModal(arch);
+            });
+          });
           if (!state.confirmedMeta || typeof state.confirmedMeta !== 'object') state.confirmedMeta = {};
           container.querySelectorAll('[data-conf-mode]').forEach(sel => {
             sel.addEventListener('change', () => {
@@ -4453,16 +4471,147 @@
         return total;
       }
 
+      function archiveConfirmedListSnapshot(listObj) {
+        if (!listObj || !Array.isArray(listObj.items) || listObj.items.length === 0) return false;
+        if (!Array.isArray(state.confirmedArchive)) state.confirmedArchive = [];
+        // Avoid duplicating an identical snapshot for the same listId
+        if (state.confirmedArchive.some(a => a.listId === listObj.id)) return false;
+        const ct = getConfirmedTotals(listObj);
+        const snapItems = listObj.items.map(it => {
+          const meta = (state.confirmedMeta && state.confirmedMeta[it.id]) || { mode: 'station', clientFee: 0 };
+          return {
+            clientName: it.clientName,
+            phone: it.phone || '',
+            destination: it.destination || '',
+            pieces: it.pieces || '',
+            mode: meta.mode || 'station',
+            clientFee: Number(meta.clientFee || 0),
+            riderFee: (meta.mode === 'mtaani' || meta.mode === 'dispatch') ? 30 : 0
+          };
+        });
+        state.confirmedArchive.unshift({
+          id: uid('ca'),
+          listId: listObj.id,
+          title: listObj.title || `Confirmed Parcels — ${listObj.date}`,
+          date: listObj.date || TODAY,
+          archivedAt: new Date().toISOString(),
+          items: snapItems,
+          totals: {
+            count: snapItems.length,
+            clientFees: ct.totalClientFees,
+            riderFees: ct.totalRiderFees,
+            totalToRider: ct.totalToRider
+          }
+        });
+        return true;
+      }
+
+      function autoArchiveOldConfirmedLists() {
+        let changed = false;
+        const dToday = new Date(TODAY + 'T00:00:00');
+        (state.ownerLists || []).forEach(l => {
+          if (!l.date || !l.items || !l.items.length) return;
+          const dList = new Date(l.date + 'T00:00:00');
+          const ageDays = Math.floor((dToday - dList) / 86400000);
+          if (ageDays >= 3) {
+            if (archiveConfirmedListSnapshot(l)) changed = true;
+          }
+        });
+        if (changed) saveState();
+      }
+
+      function openConfirmedArchiveModal(arch) {
+        openModal(`
+          <div class="overflow-hidden">
+            <div class="grad-manager text-white p-5 flex items-center justify-between">
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-cyan-100">Archived Confirmed List • ${escapeHtml(arch.date)}</p>
+                <h3 class="text-lg font-extrabold">${escapeHtml(arch.title)}</h3>
+              </div>
+              <button type="button" id="ca-close" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="p-5 space-y-4">
+              <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                <div class="p-2.5 rounded-xl bg-blue-50 border border-blue-100">
+                  <p class="text-slate-500">Client Fees</p>
+                  <p class="font-extrabold text-blue-800">KES ${Number(arch.totals.clientFees || 0).toLocaleString()}</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100">
+                  <p class="text-amber-700">Rider Fees</p>
+                  <p class="font-extrabold text-amber-700">KES ${Number(arch.totals.riderFees || 0).toLocaleString()}</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-slate-900 text-white">
+                  <p class="text-sky-200">Total to Rider</p>
+                  <p class="font-extrabold">KES ${Number(arch.totals.totalToRider || 0).toLocaleString()}</p>
+                </div>
+              </div>
+              <div class="table-wrap border border-slate-200 rounded-xl overflow-hidden">
+                <table class="!min-w-full text-xs">
+                  <thead class="bg-slate-900 text-white">
+                    <tr><th class="p-2">#</th><th class="p-2 text-left">Client</th><th class="p-2 text-left">Dest</th><th class="p-2 text-left">Option</th><th class="p-2 text-right">Client Fee</th><th class="p-2 text-right">Rider</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${(arch.items || []).map((it, i) => `
+                      <tr>
+                        <td class="p-2 text-center font-bold">${i + 1}</td>
+                        <td class="p-2"><div class="font-bold">${escapeHtml(it.clientName)}</div><div class="text-[10px] font-mono text-slate-500">${escapeHtml(it.phone || '')}</div></td>
+                        <td class="p-2">${escapeHtml(it.destination)}</td>
+                        <td class="p-2 capitalize">${escapeHtml(it.mode === 'mtaani' ? 'Pick Up Mtaani' : it.mode === 'dispatch' ? 'To Be Dispatched' : 'Pick Up Station')}</td>
+                        <td class="p-2 text-right">KES ${Number(it.clientFee || 0).toLocaleString()}</td>
+                        <td class="p-2 text-right font-bold">KES ${Number(it.riderFee || 0)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `, 'max-w-2xl');
+        document.getElementById('ca-close').addEventListener('click', closeModal);
+      }
+
       function renderManagerConfirmedTab() {
+        autoArchiveOldConfirmedLists();
+        const archives = Array.isArray(state.confirmedArchive) ? state.confirmedArchive : [];
         const listObj = getActiveOwnerList();
         const ct = getConfirmedTotals(listObj);
         const { items, totalClientFees, totalRiderFees, totalToRider } = ct;
+
+        if (ui.showConfirmedArchive) {
+          return `
+            <div class="space-y-4">
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-blue-100 flex items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Saved Confirmed Parcel Lists (${archives.length})</h3>
+                  <p class="text-xs text-slate-500">Auto-saved after 3 days or whenever a new delivery list is added. Tap any card to review in full.</p>
+                </div>
+                <button type="button" id="btn-toggle-conf-archive" class="px-3.5 py-2 rounded-xl grad-btn-manager text-white text-xs font-bold shrink-0">← Back to Active</button>
+              </div>
+              ${archives.length === 0
+                ? `<div class="bg-white rounded-2xl p-8 text-center text-slate-400 shadow-card border border-slate-200 text-sm">No archived confirmed lists yet.</div>`
+                : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    ${archives.map(a => `
+                      <button type="button" data-open-conf-arch="${a.id}" class="hover-lift text-left bg-white rounded-2xl p-4 shadow-card border border-blue-100 flex flex-col gap-2 cursor-pointer">
+                        <p class="text-[11px] font-bold text-cyan-700">${escapeHtml(formatDisplayDate(a.date))}</p>
+                        <h4 class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(a.title)}</h4>
+                        <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-100">
+                          <span class="font-semibold text-slate-600">${a.totals.count} parcel(s)</span>
+                          <span class="font-extrabold text-blue-800">KES ${Number(a.totals.totalToRider || 0).toLocaleString()}</span>
+                        </div>
+                      </button>
+                    `).join('')}
+                  </div>`}
+            </div>
+          `;
+        }
 
         return `
           <div class="bg-white rounded-2xl shadow-card border border-slate-200 overflow-hidden">
             <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
               <span>Confirmed Parcels (${listObj ? escapeHtml(listObj.title) : 'No Active List'})</span>
-              <span class="text-cyan-800">${items.length} parcel(s) mirrored from Director</span>
+              <button type="button" id="btn-toggle-conf-archive" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold transition">
+                Saved Archives (${archives.length})
+              </button>
             </div>
             <div class="table-wrap">
               <table>
@@ -4479,7 +4628,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                   ${items.length === 0
-                    ? `<tr><td colspan="6" class="py-8 text-center text-slate-400">No parcels in the Executive Director's active delivery list yet.</td></tr>`
+                    ? `<tr><td colspan="7" class="py-8 text-center text-slate-400">No parcels in the Executive Director's active delivery list yet.</td></tr>`
                     : items.map((it, idx) => {
                       const meta = state.confirmedMeta[it.id] || { mode: 'station', clientFee: 0 };
                       const riderFee = (meta.mode === 'mtaani' || meta.mode === 'dispatch') ? 30 : 0;
@@ -4514,6 +4663,7 @@
                     <td class="py-3 px-3" colspan="4">TOTALS (Send to Delivery Guy: KES ${totalToRider.toLocaleString()})</td>
                     <td class="py-3 px-3 text-right text-blue-800">KES ${totalClientFees.toLocaleString()}</td>
                     <td class="py-3 px-3 text-right text-amber-700">KES ${totalRiderFees.toLocaleString()}</td>
+                    <td></td>
                   </tr>
                 </tbody>
               </table>
