@@ -2507,10 +2507,12 @@
             if (d.editingId) {
               const idx = state.dispatchReceipts.findIndex(r => r.id === d.editingId);
               if (idx >= 0) state.dispatchReceipts[idx] = entry;
-              showToast('Dispatch entry updated!', 'success');
+              const autoUpdated = autoMatchReceiptAcrossAllOwnerLists(entry);
+              showToast(autoUpdated > 0 ? `Updated & auto-synced ${autoUpdated} client${autoUpdated > 1 ? 's' : ''} on Director's list!` : 'Dispatch entry updated!', 'success');
             } else {
               state.dispatchReceipts.push(entry);
-              showToast('Saved! View in Saved Receipts or Daily Report.', 'success');
+              const autoUpdated = autoMatchReceiptAcrossAllOwnerLists(entry);
+              showToast(autoUpdated > 0 ? `Saved & auto-updated ${autoUpdated} client${autoUpdated > 1 ? 's' : ''} on Director's list!` : 'Saved! View in Saved Receipts or Daily Report.', 'success');
             }
             resetDispatchDraft();
             saveState();
@@ -2717,17 +2719,81 @@
         return (prefMatch && sufMatch) || (p1.length >= 6 && p2.length >= 6 && p1.slice(-6) === p2.slice(-6));
       }
 
-      function computeDeliveryMatchScore(itemName, itemPhone, itemDest, rec) {
+      function countMatchingDispatchFields(item, rec) {
+        let matches = 0;
+        const iName = norm(item.clientName);
+        const rName = norm(rec.manualClient || rec.clientName);
+        if (iName && rName && (rName.includes(iName) || iName.includes(rName))) matches++;
+
+        if (phonesMatch(item.phone, rec.phone)) matches++;
+
+        const iDest = norm(item.destination);
+        const rDest = norm(rec.manualDest || rec.destination);
+        if (iDest && rDest && (rDest.includes(iDest) || iDest.includes(rDest))) matches++;
+
+        const iSacco = norm(item.sacco);
+        const rSacco = norm(rec.sacco);
+        if (iSacco && rSacco && (rSacco.includes(iSacco) || iSacco.includes(rSacco))) matches++;
+
+        return matches;
+      }
+
+      function computeDeliveryMatchScore(itemName, itemPhone, itemDest, rec, itemSacco = '') {
         const iName = norm(itemName);
         const rName = norm(rec.manualClient || rec.clientName);
         const iDest = norm(itemDest);
         const rDest = norm(rec.manualDest || rec.destination);
+        const iSacco = norm(itemSacco);
+        const rSacco = norm(rec.sacco);
 
         let score = 0;
         if (iName && rName && (rName.includes(iName) || iName.includes(rName))) score += 4;
         if (phonesMatch(itemPhone, rec.phone)) score += 4;
         if (iDest && rDest && (rDest.includes(iDest) || iDest.includes(rDest))) score += 2;
+        if (iSacco && rSacco && (rSacco.includes(iSacco) || iSacco.includes(rSacco))) score += 2;
         return score;
+      }
+
+      function autoMatchReceiptAcrossAllOwnerLists(rec) {
+        if (!rec || !Array.isArray(state.ownerLists)) return 0;
+        let updatedCount = 0;
+        state.ownerLists.forEach((listObj) => {
+          if (!Array.isArray(listObj.items)) return;
+          let listTouched = false;
+          listObj.items.forEach((item) => {
+            const matchedFields = countMatchingDispatchFields(item, rec);
+            if (matchedFields >= 3) {
+              const needsUpdate = item.status !== 'dispatched' ||
+                (rec.sacco && item.sacco !== rec.sacco) ||
+                (rec.parcelNo && item.parcelNo !== rec.parcelNo) ||
+                item.failReason;
+              if (needsUpdate) {
+                item.status = 'dispatched';
+                if (rec.sacco) item.sacco = rec.sacco;
+                if (rec.parcelNo) item.parcelNo = rec.parcelNo;
+                item.failReason = '';
+                listTouched = true;
+                updatedCount++;
+              }
+            }
+          });
+          if (listTouched) {
+            listObj.reconciledWith = `Live Synced Dispatch (${rec.date || TODAY})`;
+          }
+        });
+        return updatedCount;
+      }
+
+      function autoAlignAllOwnerListsFromDispatch() {
+        if (!Array.isArray(state.ownerLists) || !Array.isArray(state.dispatchReceipts)) return 0;
+        let totalChanged = 0;
+        state.dispatchReceipts.forEach((rec) => {
+          totalChanged += autoMatchReceiptAcrossAllOwnerLists(rec);
+        });
+        if (totalChanged > 0) {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+        }
+        return totalChanged;
       }
 
       function reconcileWithReceipts(listObj, receipts, sourceName) {
@@ -2766,28 +2832,28 @@
       }
 
       function autoAlignDispatchWithOwner(listObj) {
-        if (!listObj || !Array.isArray(listObj.items)) return false;
+        // First, auto-match ANY receipt across ALL lists (current & previous) with >= 3 matching details
+        let changed = autoAlignAllOwnerListsFromDispatch() > 0;
+        if (!listObj || !Array.isArray(listObj.items)) return changed;
         const recs = state.dispatchReceipts.filter(r => r.date === listObj.date);
-        if (!recs.length) return false;
+        if (!recs.length) return changed;
         const matchedReceiptIds = new Set();
-        let changed = false;
         listObj.items.forEach((item) => {
+          if (item.status === 'dispatched') return;
           let bestRec = null;
-          let bestScore = 0;
+          let bestMatches = 0;
           for (const r of recs) {
             if (matchedReceiptIds.has(r.id)) continue;
-            const sc = computeDeliveryMatchScore(item.clientName, item.phone, item.destination, r);
-            if (sc > bestScore) { bestScore = sc; bestRec = r; }
+            const m = countMatchingDispatchFields(item, r);
+            if (m > bestMatches) { bestMatches = m; bestRec = r; }
           }
-          if (bestRec && bestScore >= 4) {
+          if (bestRec && bestMatches >= 3) {
             matchedReceiptIds.add(bestRec.id);
-            if (item.status !== 'dispatched' || item.sacco !== (bestRec.sacco || '') || item.parcelNo !== (bestRec.parcelNo || '')) {
-              item.status = 'dispatched';
-              item.sacco = bestRec.sacco || '';
-              item.parcelNo = bestRec.parcelNo || '';
-              item.failReason = '';
-              changed = true;
-            }
+            item.status = 'dispatched';
+            if (bestRec.sacco) item.sacco = bestRec.sacco;
+            if (bestRec.parcelNo) item.parcelNo = bestRec.parcelNo;
+            item.failReason = '';
+            changed = true;
           } else if (item.status === 'pending') {
             item.status = 'failed';
             if (item.priority === 'normal') item.priority = 'high';
@@ -5886,6 +5952,9 @@
       function applyRemoteState(remoteData) {
         const merged = mergeCloudWithLocalPhotos(remoteData, state);
         state = merged;
+        if (typeof autoAlignAllOwnerListsFromDispatch === 'function') {
+          autoAlignAllOwnerListsFromDispatch();
+        }
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch {}
